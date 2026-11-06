@@ -24,6 +24,7 @@ dependencies = [
     "sentence-transformers>=3.3",
     "pandas>=2.2",
     "tabulate>=0.9",
+    "matplotlib>=3.9",
 ]
 
 [project.optional-dependencies]

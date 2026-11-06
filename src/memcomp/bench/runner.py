@@ -152,34 +152,77 @@ class Runner:
             log.warning("judge failed for %s: %s", q.question_id, e)
             return None
 
-    def run(self, instances: Sequence[BenchInstance], cfg: RunConfig) -> tuple[str, Path]:
-        conf = self.experiment_config(cfg, instances)
-        exp_id = self.repo.create_experiment(cfg.name, conf, config_hash(conf), cfg.notes)
-        out = self.out_root / exp_id
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "config.json").write_text(json.dumps(conf, indent=2, default=str))
-        rows_path = out / "results.jsonl"
-        builds_path = out / "builds.jsonl"
+    def run(self, instances: Sequence[BenchInstance], cfg: RunConfig,
+            resume_dir: Path | None = None) -> tuple[str, Path]:
+        """Run (or resume) an experiment. On resume, every (instance, method, B, R) already complete in
+        ``results.jsonl`` is skipped; incomplete combinations are re-run with a fresh version."""
+        if resume_dir is not None:
+            out = Path(resume_dir)
+            exp_id = out.name
+            self.repo.get_experiment(exp_id)  # must exist in the authoritative store
+            done = self._done(out)
+            log.info("Resuming %s: %d complete combinations", exp_id, len(done))
+        else:
+            exp_id, out = self.register(instances, cfg)
+            done = {}
         log.info("Experiment %s -> %s", exp_id, out)
-        with rows_path.open("w") as rows, builds_path.open("w") as builds:
+        with (out / "results.jsonl").open("a") as rows, (out / "builds.jsonl").open("a") as builds:
             for inst in instances:
                 ing = ingest(self.repo, self.extractor, inst, extract_assistant=cfg.extract_assistant)
                 builds.write(json.dumps({"kind": "ingest", "instance_id": inst.instance_id, **asdict(ing)},
                                         default=str) + "\n")
                 prov = Provenance(self.repo, ing.session_map)
-                for name in cfg.methods:
-                    m = get_method(name, self.mctx, **cfg.method_params.get(name, {}))
+                for spec in cfg.methods:
+                    m = self.method_for(spec, cfg)
                     for b in ([None] if m.ignores_budget else cfg.budgets_b):
-                        self._method_at_budget(exp_id, inst, ing, prov, m, b, cfg, rows, builds)
+                        todo = [r for r in cfg.budgets_r
+                                if done.get((inst.instance_id, spec, b, r), 0) < len(inst.questions)]
+                        if todo:
+                            self._method_at_budget(exp_id, inst, ing, prov, m, b, cfg, rows, builds, spec, todo)
+                builds.flush()
         return exp_id, out
 
+    def register(self, instances: Sequence[BenchInstance], cfg: RunConfig) -> tuple[str, Path]:
+        """Record the full experiment configuration (incl. every instance) before anything runs."""
+        conf = self.experiment_config(cfg, instances)
+        exp_id = self.repo.create_experiment(cfg.name, conf, config_hash(conf), cfg.notes)
+        out = self.out_root / exp_id
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "config.json").write_text(json.dumps(conf, indent=2, default=str))
+        return exp_id, out
+
+    def method_for(self, spec: str, cfg: RunConfig) -> MemoryMethod:
+        """``name`` or ``name@variant`` (M-IV ablations); the spec string is the reported method label."""
+        from memcomp.methods.m4 import ABLATIONS
+
+        name, _, variant = spec.partition("@")
+        params = dict(cfg.method_params.get(name, {}))
+        if variant:
+            if name != "M-IV" or variant not in ABLATIONS:
+                raise ValueError(f"unknown method variant {spec!r}")
+            params.update(ABLATIONS[variant])
+        return get_method(name, self.mctx, **params)
+
+    @staticmethod
+    def _done(out: Path) -> dict[tuple, int]:
+        done: dict[tuple, int] = {}
+        path = out / "results.jsonl"
+        if path.exists():
+            for line in path.read_text().splitlines():
+                if line.strip():
+                    r = json.loads(line)
+                    k = (r["instance_id"], r["method"], r["budget_b"], r["budget_r"])
+                    done[k] = done.get(k, 0) + 1
+        return done
+
     def _method_at_budget(self, exp_id, inst, ing: IngestResult, prov: Provenance, m: MemoryMethod, b, cfg,
-                          rows, builds) -> None:
+                          rows, builds, label: str | None = None, budgets_r: Sequence[int] | None = None) -> None:
+        label = label or m.name
         t0 = time.perf_counter()
         try:
             v = m.build(ing.scope_id, b)
         except Exception as e:  # noqa: BLE001 - a failed build is a result, not a crash
-            builds.write(json.dumps({"kind": "build_failed", "instance_id": inst.instance_id, "method": m.name,
+            builds.write(json.dumps({"kind": "build_failed", "instance_id": inst.instance_id, "method": label,
                                      "budget_b": b, "error": f"{type(e).__name__}: {e}"[:500]}) + "\n")
             log.error("build %s B=%s failed: %s", m.name, b, e)
             return
@@ -187,10 +230,10 @@ class Runner:
         snap = self.repo.render_snapshot(v.version_id, m.render)
         retained = "\n".join(snap.texts.values())
         units = prov.unit_sessions(snap)
-        builds.write(json.dumps({"kind": "build", "instance_id": inst.instance_id, "method": m.name, "budget_b": b,
+        builds.write(json.dumps({"kind": "build", "instance_id": inst.instance_id, "method": label, "budget_b": b,
                                  "version_id": v.version_id, "stored_tokens": v.stored_tokens,
                                  "units": len(snap.texts), "build_seconds": round(build_s, 2)}) + "\n")
-        for r in cfg.budgets_r:
+        for r in (budgets_r or cfg.budgets_r):
             for q in inst.questions:
                 t1 = time.perf_counter()
                 ctx: RetrievedContext = m.retrieve(v.version_id, q.question, r)
@@ -199,7 +242,7 @@ class Runner:
                 ret_m, ret_n = MX.retention(q.critical, retained)
                 row = {
                     "experiment_id": exp_id, "dataset": inst.dataset, "instance_id": inst.instance_id,
-                    "scope_id": ing.scope_id, "question_id": q.question_id, "qtype": q.qtype, "method": m.name,
+                    "scope_id": ing.scope_id, "question_id": q.question_id, "qtype": q.qtype, "method": label,
                     "budget_b": b, "budget_r": r, "version_id": v.version_id, "stored_tokens": v.stored_tokens,
                     "units": len(snap.texts), "context_tokens": ctx.tokens, "context_units": len(ctx.unit_keys),
                     "question": q.question, "gold": q.answer, "answer": ans, **score(q, ans),

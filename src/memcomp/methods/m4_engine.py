@@ -45,6 +45,12 @@ DEFAULT_PARAMS = {
                            "Contradiction": None},
     "validity_weights": {"current": 1.0, "unresolved": 1.0, "historical": 0.6, "outdated": 0.5, "superseded": 0.4},
     "fill_tries": 50,
+    # Ablation switches (P6). All True = the full M-IV method.
+    "consolidate": True,       # merge paraphrase/duplicate clusters
+    "relations": True,         # LLM relation classification (supersession / contradiction / support / dependency)
+    "bundles": True,           # dependency bundles in the optimizer and at retrieval
+    "graph_expansion": True,   # expand retrieval seeds through the graph store
+    "update_guards": True,     # lossy-restatement and partial-update guards
 }
 
 
@@ -126,11 +132,11 @@ def apply_rules(j: JudgmentRecord, new: Claim, old: Claim, p: dict) -> Outcome:
             return out(False, RelationType.SUPERSEDES, "source marks older claim as historical")
         if lab == RelationLabel.UPDATE and conf >= p["update_min_conf"] and new.t_first > old.t_first:
             n_old, n_new = numbers(old.mem.content), numbers(new.mem.content)
-            if n_old and not n_new:
+            if p.get("update_guards", True) and n_old and not n_new:
                 return out(False, None, "update rejected: newer claim drops older values without stating new ones")
             w_old = content_words(old.mem.content)
             cover = len(w_old & content_words(new.mem.content)) / len(w_old) if w_old else 1.0
-            if cover < p["partial_coverage"]:
+            if p.get("update_guards", True) and cover < p["partial_coverage"]:
                 return out(False, RelationType.SUPERSEDES,
                            f"partial update of compound claim (covers {cover:.0%}) -> older outdated", True)
             return out(False, RelationType.SUPERSEDES, "update: newer statement replaces older")

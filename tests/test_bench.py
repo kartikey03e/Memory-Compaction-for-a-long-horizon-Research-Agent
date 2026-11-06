@@ -188,3 +188,64 @@ def test_score_rules():
     qa = BenchQuestion(question_id="y", qtype="abstention", question="?", answer="n/a", abstention=True)
     assert score(qa, "That was not mentioned.")["correct_det"] is True
     assert score(qa, "It was 3.")["correct_det"] is False
+
+
+def test_m4_ablation_variants_change_behaviour(repo, tok, fake_llm, fake_embedder):
+    from memcomp.methods import get_method
+    from memcomp.methods.m4 import ABLATIONS
+    from tests.test_m4_method import SESSIONS, classify  # noqa: F401
+    from tests.test_m4_method import scope as _scope  # noqa: F401
+    from memcomp.extraction import ExtractionOutcome, LocatedQuote, PreparedMemory
+    from memcomp.schemas import EvidenceMatch, MemoryType, Origin, Validity
+
+    for items in SESSIONS:  # same corpus as the M-IV method tests
+        s = repo.create_session("abl")
+        ep = repo.record_episode(s.session_id, "user", " ".join(c for _, c, _, _ in items))
+        repo.save_extraction(ExtractionOutcome(ep.episode_id, [
+            PreparedMemory(type=MemoryType(t), content=c, origin=Origin.SOURCE_STATED, confidence=0.9,
+                           asserted_validity=Validity(v), relations=list(r),
+                           evidence=LocatedQuote(c, ep.content.find(c), ep.content.find(c) + len(c),
+                                                 EvidenceMatch.EXACT)) for t, c, v, r in items],
+            [], "x", "fake", []))
+    fake_llm.extract = classify
+    ctx = MethodContext(repo=repo, tok=tok, settings=get_settings(), llm=fake_llm, embedder=fake_embedder,
+                        graph=NetworkXGraphStore())
+    base = dict(pair_min_cos=0.3, same_min_cos=0.3)
+
+    def build(**kw):
+        m = get_method("M-IV", ctx, **base, **kw)
+        return m, m.build("abl", 2000)
+
+    calls = len(fake_llm.calls)
+    _, v = build(**ABLATIONS["no_relations"])
+    assert len(fake_llm.calls) == calls  # no relation LLM calls at all
+    assert not any(x.validity == "superseded" for x in repo.snapshot(v.version_id).members)
+    _, v = build(**ABLATIONS["no_consolidation"])
+    assert not any(x.memory.created_by == "consolidation" for x in repo.snapshot(v.version_id).members)
+    m, v = build(**ABLATIONS["no_graph_expansion"])
+    c = m.retrieve(v.version_id, "Dropout is 0.5", 400)
+    assert c.unit_keys[0].startswith("m:")  # plain ranking, no bundle expansion
+    full_m, full_v = build()
+    assert full_m.retrieve(full_v.version_id, "Dropout is 0.5", 15).tokens <= 15
+
+
+def test_runner_labels_variants_and_resumes(bench_ctx, repo, tmp_path):
+    inst = generate(2)
+    runner = Runner(bench_ctx, out_root=tmp_path)
+    cfg = RunConfig(name="r", methods=["M-I", "M-IV@no_bundles"], budgets_b=[300], budgets_r=[200, 400],
+                    extract_assistant=False)
+    exp_id, out = runner.run([inst], cfg)
+    lines = (out / "results.jsonl").read_text().splitlines()
+    nq = len(inst.questions)
+    assert len(lines) == nq * 2 * 2 and {json.loads(l)["method"] for l in lines} == {"M-I", "M-IV@no_bundles"}
+    # Simulate a crash: keep only the first combination complete plus half of the next one
+    (out / "results.jsonl").write_text("\n".join(lines[: nq + nq // 2]) + "\n")
+    Runner(bench_ctx, out_root=tmp_path).run([inst], cfg, resume_dir=out)
+    rows = [json.loads(l) for l in (out / "results.jsonl").read_text().splitlines()]
+    combos = {}
+    for r in rows:
+        combos.setdefault((r["method"], r["budget_r"]), []).append(r["question_id"])
+    assert all(len(set(v)) == nq for v in combos.values())  # every combination complete
+    assert len(combos[("M-I", 200)]) == nq  # the complete one was not re-run
+    with pytest.raises(ValueError):
+        runner.method_for("M-II@no_bundles", cfg)

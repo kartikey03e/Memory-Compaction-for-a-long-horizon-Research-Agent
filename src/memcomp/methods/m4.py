@@ -56,6 +56,15 @@ def salient_terms(texts: Sequence[str], max_df: float) -> list[frozenset[str]]:
     return [frozenset(w for w in ts if df[w] <= limit) for ts in toks]
 
 
+ABLATIONS: dict[str, dict[str, bool]] = {
+    "no_consolidation": {"consolidate": False},
+    "no_relations": {"relations": False},
+    "no_bundles": {"bundles": False},
+    "no_graph_expansion": {"graph_expansion": False},
+    "no_update_guards": {"update_guards": False},
+}
+
+
 class RelationClassifier:
     """Batched, cached LLM relation labelling of (new, older) claim pairs."""
 
@@ -184,7 +193,7 @@ class ProvenanceGraph(_Cached, MemoryMethod):
         ordered = sorted(claims.values(), key=Claim.order_key)
         exact, pairs = self._pairs(ordered)
         clf = RelationClassifier(self.ctx, p["batch_size"])
-        judgments = clf.judge(scope_id, pairs, claims) if pairs else []
+        judgments = clf.judge(scope_id, pairs, claims) if (pairs and p["relations"]) else []
         outcomes = [apply_rules(j, claims[j.new_memory_id], claims[j.old_memory_id], p) for j in judgments]
         for o in outcomes:
             if o.merge or o.rel is not None:
@@ -194,7 +203,7 @@ class ProvenanceGraph(_Cached, MemoryMethod):
                                               "outcome": "merge" if o.merge else o.rel.value}})
 
         # Consolidation of paraphrase/duplicate clusters
-        merges = exact + [(o.new_id, o.old_id) for o in outcomes if o.merge]
+        merges = (exact + [(o.new_id, o.old_id) for o in outcomes if o.merge]) if p["consolidate"] else []
         groups = cluster([c.id for c in ordered], merges)
         nodes: dict[str, Node] = {}
         member_of: dict[str, str] = {}
@@ -230,7 +239,7 @@ class ProvenanceGraph(_Cached, MemoryMethod):
         decisions += [{"memory_id": k, "action": "validity", "reason": why[:255], "details": {"validity": v}}
                       for k, v, why in vwhy]
         scores = score_nodes(g, validity, p)
-        req = requirements(g, validity)
+        req = requirements(g, validity) if p["bundles"] else {k: set() for k in nodes}
 
         # Exact cost model = the renderer used at seal time
         ep_dates = self._dates({e for n in nodes.values() for e in n.episodes})
@@ -296,7 +305,7 @@ class ProvenanceGraph(_Cached, MemoryMethod):
         snap = self._snap(version_id)
         hits = self._rank(version_id, query)
         rank = {k: i for i, (k, _) in enumerate(hits)}
-        g = self._graph_ready(version_id)
+        g = self._graph_ready(version_id) if (self.params["bundles"] and self.params["graph_expansion"]) else None
         reqs: dict[str, set[str]] = {}  # memory_id -> required memory_ids (fetched lazily)
         rels = [RelationType.DEPENDS_ON.value, RelationType.SUPERSEDES.value, RelationType.CONTRADICTS.value]
 
@@ -326,7 +335,9 @@ class ProvenanceGraph(_Cached, MemoryMethod):
             rest = sorted(("m:" + x for x in seen if "m:" + x != key), key=lambda x: rank.get(x, 1e9))
             return [key] + rest
 
-        return pack_bundles(self.ctx.tok, (bundle(k) for k, _ in hits), snap.texts, budget_r, provider=self.name,
+        expand = self.params["bundles"] and self.params["graph_expansion"]
+        return pack_bundles(self.ctx.tok, (bundle(k) if expand else [k] for k, _ in hits), snap.texts, budget_r,
+                            provider=self.name,
                             version_id=version_id, scores=dict(hits))
 
 

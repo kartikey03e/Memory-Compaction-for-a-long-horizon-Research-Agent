@@ -21,6 +21,10 @@ def load_rows(results_dir: Path) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     if df.empty:
         return df
+    # A resumed (crashed) combination leaves partial rows in the raw log; analysis counts each
+    # (instance, method, B, R, question) once, keeping the last (complete) attempt.
+    key = ["experiment_id", "instance_id", "method", "budget_b", "budget_r", "question_id"]
+    df = df.drop_duplicates(subset=key, keep="last").reset_index(drop=True)
     df["budget_b"] = df["budget_b"].fillna(-1).astype(int)  # -1 = method ignores B (reference)
     df["retention"] = df.apply(lambda r: r["retention_matched"] / r["retention_total"]
                                if r["retention_total"] else None, axis=1)

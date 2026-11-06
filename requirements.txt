@@ -16,4 +16,5 @@ sentence-transformers>=3.3
 numpy>=2.0
 pandas>=2.2
 tabulate>=0.9
-# Deferred to later phases (not installed yet): matplotlib (P6), fastapi/uvicorn (P7).
+matplotlib>=3.9
+# Deferred to later phases (not installed yet): fastapi/uvicorn (P7).

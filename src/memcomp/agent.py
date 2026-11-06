@@ -61,14 +61,14 @@ class ActiveVersionContextProvider:
 
     name = "active_version"
 
-    def __init__(self, mctx: MethodContext, fallback: ContextProvider):
+    def __init__(self, mctx: MethodContext, fallback: ContextProvider, versions: "VersionManager | None" = None):
+        from memcomp.versions import VersionManager
+
         self.mctx, self.fallback = mctx, fallback
-        self._methods: dict[str, MemoryMethod] = {}
+        self.versions = versions or VersionManager(mctx)
 
     def method(self, name: str) -> MemoryMethod:
-        if name not in self._methods:
-            self._methods[name] = get_method(name, self.mctx)
-        return self._methods[name]
+        return self.versions.method(name)
 
     def build(self, scope_id: str, query: str, budget_r: int) -> RetrievedContext:
         v = self.mctx.repo.active_version(scope_id)
@@ -102,15 +102,20 @@ class ResearchAgent:
     def __init__(self, repo: Repository, llm: LLMClient, tok: QwenTokenizer,
                  context_provider: ContextProvider | None = None, projectors: Sequence[Projector] = (),
                  settings: Settings | None = None, memory_method: str | None = None,
-                 embedder: Embedder | None = None):
+                 embedder: Embedder | None = None, vectors=None):
         self.repo, self.llm, self.tok = repo, llm, tok
         self.s = settings or get_settings()
         self.extractor = MemoryExtractor(llm)
         self.answer_prompt = load_prompt(*ANSWER)
+        from memcomp.versions import VersionManager
+
+        graph = next((p for p in projectors if hasattr(p, "neighbors")), None)  # reuse the agent's graph store
         self.mctx = MethodContext(repo=repo, tok=tok, settings=self.s, llm=llm, embedder=embedder,
-                                  projectors=tuple(projectors))
+                                  projectors=tuple(projectors), graph=graph, vectors=vectors)
+        self.versions = VersionManager(self.mctx)
         self.method_name = memory_method or self.s.memory_method
-        self.ctx = context_provider or ActiveVersionContextProvider(self.mctx, RecencyContextProvider(repo, tok))
+        self.ctx = context_provider or ActiveVersionContextProvider(self.mctx, RecencyContextProvider(repo, tok),
+                                                                    self.versions)
 
     # ------------------------------------------------------------------ sessions
     def start_session(self, scope_id: str | None = None, title: str | None = None) -> SessionRecord:
@@ -168,8 +173,9 @@ class ResearchAgent:
         """Build a version with ``method`` (default ``MEMORY_METHOD``) under B and activate it."""
         name = method or self.method_name
         parent = self.repo.active_version(scope_id)
-        m = self.ctx.method(name) if isinstance(self.ctx, ActiveVersionContextProvider) else get_method(name, self.mctx)
+        m = self.versions.method(name)
         v = m.build(scope_id, budget_b or self.s.storage_budget_b, parent_version_id=parent.version_id if parent else None)
-        return self.repo.activate(v.version_id, reason=f"session end: {name}")
+        # Activation re-verifies every derived store against MySQL before the pointer moves.
+        return self.versions.activate(v.version_id, reason=f"session end: {name}")
 
     snapshot_version = build_version  # P1 name

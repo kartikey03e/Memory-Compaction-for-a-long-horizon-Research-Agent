@@ -73,7 +73,7 @@ class _SimilarityRetrieval(_Cached):
 
     def retrieve(self, version_id: str, query: str, budget_r: int) -> RetrievedContext:
         snap = self._snap(version_id)
-        hits = self._ensure_indexed(version_id).search(version_id, query)
+        hits = self._rank(version_id, query)
         ranked = [(k, snap.texts[k]) for k, _ in hits]
         return pack_context(self.ctx.tok, ranked, budget_r, provider=self.name, version_id=version_id,
                             scores=dict(hits))

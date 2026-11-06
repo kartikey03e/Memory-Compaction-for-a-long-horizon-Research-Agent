@@ -39,5 +39,9 @@ def test_neo4j_projection(repo):
     s = Settings(**{k.lower(): v for k, v in LIVE_ENV.items() if k.startswith("NEO4J_")})
     g = Neo4jGraphStore(s.neo4j_uri, s.neo4j_user, s.neo4j_password.get_secret_value())
     v, _ = build(repo)
-    repo.finalize_version(v.version_id, [g])
-    g.close()
+    try:
+        repo.finalize_version(v.version_id, [g])
+        assert g.has(v.version_id)
+    finally:
+        g.drop(v.version_id)  # derived test data: never leave it in the developer's Neo4j
+        g.close()

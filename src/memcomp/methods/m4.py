@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from typing import Any, Sequence
+from typing import Any, Iterable, Sequence
 
 import numpy as np
 
@@ -114,6 +114,7 @@ class ProvenanceGraph(_Cached, MemoryMethod):
     name = "M-IV"
     uses_embeddings = True
     uses_llm = True
+    uses_graph = True
     params = DEFAULT_PARAMS
 
     def prompt_versions(self) -> dict[str, str]:
@@ -278,32 +279,72 @@ class ProvenanceGraph(_Cached, MemoryMethod):
         return render_units([(m.memory, m.validity) for m in snap.members],
                             [(l.src_id, l.dst_id, l.rel.value) for l in snap.links], ep_dates)
 
-    def retrieve(self, version_id: str, query: str, budget_r: int) -> RetrievedContext:
+    def _graph_ready(self, version_id: str):
+        """Graph store holding this version's projection, (re)projected if missing or stale."""
+        from memcomp.graph import graph_fingerprint
+
+        g = self.ctx.require_graph()
         snap = self._snap(version_id)
-        req: dict[str, set[str]] = {"m:" + m.memory.memory_id: set() for m in snap.members}
-        for l in snap.links:
-            s, d = "m:" + l.src_id, "m:" + l.dst_id
-            if l.rel == RelationType.DEPENDS_ON:
-                req[s].add(d)
-            elif l.rel == RelationType.SUPERSEDES:
-                req[d].add(s)
-            elif l.rel == RelationType.CONTRADICTS:
-                req[s].add(d)
-                req[d].add(s)
-        hits = self._ensure_indexed(version_id).search(version_id, query)
+        if g.fingerprint(version_id) != graph_fingerprint(snap):
+            g.project(snap)
+            g.verify(snap)
+        return g
+
+    def retrieve(self, version_id: str, query: str, budget_r: int) -> RetrievedContext:
+        """Shared first stage (dense/hybrid), then each seed is expanded through the graph store into
+        its requirement bundle (same semantics as at build time) and bundles are packed atomically."""
+        snap = self._snap(version_id)
+        hits = self._rank(version_id, query)
         rank = {k: i for i, (k, _) in enumerate(hits)}
-        bundles = [[k] + sorted(closure(k, req) - {k}, key=lambda x: rank.get(x, 1e9)) for k, _ in hits]
-        return pack_bundles(self.ctx.tok, bundles, snap.texts, budget_r, provider=self.name,
+        g = self._graph_ready(version_id)
+        reqs: dict[str, set[str]] = {}  # memory_id -> required memory_ids (fetched lazily)
+        rels = [RelationType.DEPENDS_ON.value, RelationType.SUPERSEDES.value, RelationType.CONTRADICTS.value]
+
+        def fetch(ids: set[str]) -> None:
+            todo = {i for i in ids if i not in reqs}
+            if not todo:
+                return
+            for i in todo:
+                reqs[i] = set()
+            for s_, d_, rel in g.neighbors(version_id, todo, rels):
+                if rel == RelationType.DEPENDS_ON.value and s_ in todo:
+                    reqs[s_].add(d_)
+                elif rel == RelationType.SUPERSEDES.value and d_ in todo:
+                    reqs[d_].add(s_)
+                elif rel == RelationType.CONTRADICTS.value:
+                    if s_ in todo:
+                        reqs[s_].add(d_)
+                    if d_ in todo:
+                        reqs[d_].add(s_)
+
+        def bundle(key: str) -> list[str]:
+            seen, frontier = {key[2:]}, {key[2:]}
+            while frontier:
+                fetch(frontier)
+                frontier = {r for f in frontier for r in reqs[f]} - seen
+                seen |= frontier
+            rest = sorted(("m:" + x for x in seen if "m:" + x != key), key=lambda x: rank.get(x, 1e9))
+            return [key] + rest
+
+        return pack_bundles(self.ctx.tok, (bundle(k) for k, _ in hits), snap.texts, budget_r, provider=self.name,
                             version_id=version_id, scores=dict(hits))
 
 
-def pack_bundles(tok, bundles: Sequence[Sequence[str]], texts: dict[str, str], budget: int, *, provider: str,
-                 version_id: str | None = None, scores: dict[str, float] | None = None) -> RetrievedContext:
-    """Add whole bundles in rank order while they fit; never split a bundle."""
+def pack_bundles(tok, bundles: Iterable[Sequence[str]], texts: dict[str, str], budget: int, *, provider: str,
+                 version_id: str | None = None, scores: dict[str, float] | None = None,
+                 max_misses: int = 25) -> RetrievedContext:
+    """Add whole bundles in rank order while they fit; never split a bundle.
+
+    ``bundles`` may be lazy (graph expansion per seed); iteration stops once the budget is
+    essentially full or ``max_misses`` consecutive bundles did not fit.
+    """
     chosen: list[str] = []
     groups: list[list[str]] = []
     used = 0
+    misses = 0
     for b in bundles:
+        if used >= budget - 4 or misses >= max_misses:
+            break
         add = [k for k in b if k not in chosen]
         if not add:
             continue
@@ -312,6 +353,9 @@ def pack_bundles(tok, bundles: Sequence[Sequence[str]], texts: dict[str, str], b
             chosen += add
             groups.append(add)
             used += est
+            misses = 0
+        else:
+            misses += 1
     text = format_context([texts[k] for k in chosen])
     n = tok.count(text)
     while groups and n > budget:  # exact guarantee: drop whole trailing bundles

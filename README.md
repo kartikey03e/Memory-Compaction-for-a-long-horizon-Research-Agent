@@ -6,9 +6,9 @@ Research prototype for the question:
 > compaction (M-IV) preserve more research-critical information and support better
 > long-horizon reasoning than simpler memory approaches?
 
-M-IV is a hypothesis under test, not an assumption. **Current status: P0–P3.**
-Baselines, M-I…M-III and M-IV are implemented and tested for *correctness*. The
-benchmark/evaluation (P5) is not built yet, so **no comparative results exist**.
+M-IV is a hypothesis under test, not an assumption. **Current status: P0–P4.**
+Baselines, M-I…M-IV, hybrid retrieval and cross-store integration are implemented and tested
+for *correctness*. The benchmark/evaluation (P5) is not built yet, so **no comparative results exist**.
 
 ## Memory methods (P2)
 
@@ -68,7 +68,8 @@ LLM steps are marked ✱; everything else is deterministic code (`methods/m4_eng
    and count against B. Edges are version-scoped (`link_scope=version`), so raw extraction links are not
    inherited unseen.
 
-M-I, M-II and M-III deliberately share one retriever, so differences reflect representation and selection.
+M-I…M-IV deliberately share one first-stage retriever, so differences reflect representation and selection
+(plus graph expansion for M-IV, which is its hypothesis).
 None of them reasons *across* memories (contradiction, supersession, dependencies); that is M-IV's
 hypothesis. FAISS vectors are a derived index and count toward no method's B; only retained text does.
 Each keep/drop/summarize choice is written to `compaction_decisions`. LLM summaries are write-once with
@@ -82,6 +83,36 @@ ctx = m.retrieve(v.version_id, "current dropout?", budget_r=512)
 ```
 The agent builds a version with `MEMORY_METHOD` at each session end and retrieves with whichever method
 built the active version.
+
+## Integration (P4)
+
+**Shared first-stage retrieval** (`retrieval.py`). `RETRIEVAL_MODE=hybrid` (default) fuses MiniLM/FAISS cosine
+with BM25 by Reciprocal Rank Fusion (k = 60). BM25 tokens keep exact values (`0.912`, `resnet-18`, `3e-4`),
+which MiniLM handles poorly. The mode is global: it applies identically to M-I…M-IV and is a natural ablation
+(`dense` vs `hybrid`). Retrieval settings are not part of a version's config hash.
+
+**M-IV graph expansion.** Each first-stage seed is expanded through the **graph store** (Neo4j, or NetworkX)
+into its requirement bundle, with the same semantics as at build time. Bundles are fetched lazily, with neighbor
+queries only for seeds actually considered while packing R. Before use, the graph projection is checked against
+the snapshot fingerprint and re-projected if missing or stale.
+
+**Derived stores are rebuildable and fingerprinted.**
+- Neo4j writes nodes, edges and a `(:VersionProjection {fingerprint})` marker in **one transaction**, so a failed
+  projection leaves the previous one intact (tested by injecting a bad edge).
+- FAISS indexes persist to `data/faiss/` with a fingerprint (embedder name + revision + hash of every unit's
+  text). They are loaded only if the fingerprint matches MySQL, and otherwise rebuilt (also when corrupt).
+
+**Safe activation** (`versions.py`, `VersionManager`). Activating or rolling back a version first checks every
+required derived store against MySQL (fingerprint plus exact key/node/edge sets), giving `ok`, `missing`, `stale`
+or `error`. Anything not ok is rebuilt from MySQL and re-checked. If a store still can't be verified,
+activation is **refused** and the active pointer does not move. The agent activates only through this path.
+Fast-path retrieval trusts fingerprints; full verification happens on `check`, `activate` and `rollback`.
+
+```bash
+.venv/bin/memcomp verify  --scope my-project      # compare FAISS/graph with MySQL (exit 2 if inconsistent)
+.venv/bin/memcomp repair  --version v_...         # rebuild derived stores from MySQL
+.venv/bin/memcomp rollback --scope my-project     # previous version, stores re-verified first
+```
 
 ## Layout
 
@@ -98,9 +129,11 @@ src/memcomp/
   prompts/             versioned prompts; id = name@version#sha8
   extraction.py        Qwen proposes typed memories; code verifies quotes/spans/relations
   repository.py        all writes to the authoritative store; version lifecycle
-  graph.py             derived graph projection: Neo4j or NetworkX fallback
+  graph.py             derived graph store: atomic Neo4j projection or NetworkX; fingerprints; neighbors
   embeddings.py        sentence-transformers (MiniLM) in an isolated worker process
-  vector_index.py      derived FAISS projection per version (rebuildable)
+  vector_index.py      derived FAISS projection per version (persisted, fingerprint-checked)
+  retrieval.py         shared first stage: BM25 + dense, RRF fusion
+  versions.py          cross-store consistency check/repair, safe activate/rollback
   methods/             memory methods: base contract, baselines, M-I/M-II (claims.py), M-III, summarizer,
                        M-IV (m4.py pipeline + m4_engine.py deterministic core)
   agent.py             multi-session research agent; builds/retrieves via MEMORY_METHOD
@@ -176,7 +209,7 @@ Unit tests clear every setting variable from the environment, so a developer's `
 
 Mocked tests never claim LLM behaviour. Only `tests/integration/test_ollama_live.py` calls the model.
 
-## Known limitations (P0/P1)
+## Known limitations
 - Verified on MySQL 8.4 and Neo4j 5 (Colima). The Neo4j projection is covered by a single live test; the agent's full end-to-end flow on Neo4j has not been exercised.
 - **torch and faiss cannot share a process on this macOS setup.** Each ships its own `libomp`, and together they segfault or abort with OMP Error #15 (reproduced). The embedder therefore runs in a worker process, and `tests/test_native_stack.py` guards this. Never `import sentence_transformers`/`torch` in the main process, and don't set `KMP_DUPLICATE_LIB_OK`.
 - MiniLM embeds at most 256 wordpieces per text, so long summaries are embedded from their first ~256 wordpieces (retrieval ranking only).
@@ -184,7 +217,12 @@ Mocked tests never claim LLM behaviour. Only `tests/integration/test_ollama_live
 - M-II, M-III and M-IV weights, fractions and thresholds are hand-set defaults, not tuned. They are recorded in each version's config. Tuning must happen on a held-out split in P5/P6, not on test data.
 - **M-IV depends on atomic claims.** qwen2.5:7b often extracts compound claims ("ResNet-18, SGD, lr 0.1, …, dropout 0.5"). The partial-update rule keeps them as `outdated` rather than losing valid parts, but a better extraction prompt that splits claims would help every method equally. That change should be decided before P5.
 - The M-IV heuristics (salient-term pairing, coverage < 60%, lossy-restatement guard) are word and number based. They can miss non-numeric updates phrased with new vocabulary and are English-centric.
-- Bundle-aware retrieval uses the relational snapshot. Neo4j-backed hybrid graph retrieval is P4.
+- Observed with real qwen2.5:7b: a relation label can link unrelated claims as a contradiction (e.g. a rerun
+  result vs. a dropout decision), which makes a current claim `unresolved`. This is conservative (nothing is
+  lost) but adds noise. A guard such as "contradictions need a shared term or value" is plausible, but it should
+  be decided with evaluation data in P5, not tuned on single examples.
+- Retrieval trusts store fingerprints on the fast path. Tampering inside a store (fingerprint intact) is caught by
+  `memcomp verify` and at activation, not on every query.
 - Source time = episode insertion time. Benchmarks with their own timestamps (P5) need an explicit episode timestamp.
 - Memories extracted during a session become retrievable only once a version is built at session end; until then the dialogue window covers them.
 - Extraction does not always split compound sentences (observed with Qwen 7B), and it ignores earlier sessions, so cross-session contradictions are left for P3.

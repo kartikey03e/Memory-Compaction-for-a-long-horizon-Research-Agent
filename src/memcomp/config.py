@@ -34,6 +34,8 @@ RESEARCH_FIELDS = (
     "storage_budget_b",
     "retrieval_budget_r",
     "session_window_turns",
+    "retrieval_mode",
+    "retrieval_rrf_k",
     "extract_from_assistant",
 )
 
@@ -83,6 +85,10 @@ class Settings(BaseSettings):
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_revision: str | None = None
     embedding_device: Literal["cpu", "mps"] = "cpu"  # cpu = deterministic
+
+    # Shared first-stage retrieval for M-I..M-IV (identical for all methods; ablate globally)
+    retrieval_mode: Literal["dense", "hybrid"] = "hybrid"
+    retrieval_rrf_k: int = Field(60, ge=1)
 
     # Memory method used by the agent at session end
     memory_method: Literal["uncompacted", "full_history", "truncation", "naive_summary",

@@ -22,7 +22,7 @@ from memcomp.config import Settings, get_settings
 from memcomp.embeddings import Embedder
 from memcomp.llm import LLMClient
 from memcomp.logging_setup import get_logger
-from memcomp.repository import Projector, Repository, VersionSnapshot
+from memcomp.repository import Projector, Repository, VersionSnapshot  # noqa: F401
 from memcomp.schemas import MemoryRecord, MemoryType, NewLink, NewMember, Validity, VersionRecord
 from memcomp.tokenizer import QwenTokenizer
 from memcomp.vector_index import FaissIndexStore
@@ -136,12 +136,19 @@ class MethodContext:
     llm: LLMClient | None = None
     embedder: Embedder | None = None
     vectors: FaissIndexStore | None = None
-    projectors: Sequence[Projector] = ()  # extra derived stores (e.g. graph)
+    projectors: Sequence[Projector] = ()  # extra derived stores projected for every method
+    graph: Any = None  # GraphStore used by graph-aware methods (M-IV); NetworkX if not given
 
     def require_llm(self) -> LLMClient:
         if self.llm is None:
             raise RuntimeError("this method needs an LLM client")
         return self.llm
+
+    def require_graph(self):
+        if self.graph is None:
+            from memcomp.graph import NetworkXGraphStore
+            self.graph = NetworkXGraphStore()
+        return self.graph
 
     def require_vectors(self) -> FaissIndexStore:
         if self.vectors is None:
@@ -166,6 +173,7 @@ class MemoryMethod(ABC):
     uses_embeddings: bool = False
     uses_llm: bool = False
     ignores_budget: bool = False  # reference baselines that keep everything
+    uses_graph: bool = False  # retrieval reads the derived graph store (M-IV)
     params: dict[str, Any] = {}
 
     def __init__(self, ctx: MethodContext, **params: Any):
@@ -194,8 +202,8 @@ class MemoryMethod(ABC):
     # -- shared ---------------------------------------------------------------
     def config(self, budget_b: int | None) -> dict[str, Any]:
         s = self.ctx.settings
-        rc = {k: v for k, v in s.research_config().items()
-              if k not in ("storage_budget_b", "retrieval_budget_r", "memory_method")}
+        rc = {k: v for k, v in s.research_config().items()   # retrieval settings are not part of a version
+              if k not in ("storage_budget_b", "memory_method") and not k.startswith("retrieval_")}
         if not self.uses_embeddings:
             rc = {k: v for k, v in rc.items() if not k.startswith("embedding_")}
         return {**rc, "strategy": self.name, "params": self.params, "budget_b": budget_b,
@@ -236,18 +244,39 @@ class MemoryMethod(ABC):
         if plan.decisions:
             repo.record_decisions(v.version_id, plan.decisions)
         projectors = list(self.ctx.projectors)
+        if self.uses_graph and not any(p is self.ctx.require_graph() for p in projectors):
+            projectors.insert(0, self.ctx.require_graph())
         if self.uses_embeddings:
             projectors.insert(0, self.ctx.require_vectors())
         return repo.finalize_version(v.version_id, projectors, renderer=self.render)
 
+    def _snap(self, version_id: str) -> VersionSnapshot:
+        """Rendered snapshot of a sealed (hence immutable) version, cached per method instance."""
+        cache = self.__dict__.setdefault("_snap_cache", {})
+        if version_id not in cache:
+            cache[version_id] = self.ctx.repo.render_snapshot(version_id, self.render)
+        return cache[version_id]
+
     def _ensure_indexed(self, version_id: str) -> FaissIndexStore:
-        """Rebuild the derived FAISS index from the authoritative store if missing."""
+        """Derived FAISS index for the version: from memory, from disk (fingerprint-checked) or rebuilt."""
         vs = self.ctx.require_vectors()
-        if not vs.has(version_id):
-            snap = self.ctx.repo.render_snapshot(version_id, self.render)
-            vs.project(snap)
-            vs.verify(snap)
+        vs.ensure(self._snap(version_id))
         return vs
+
+    def _rank(self, version_id: str, query: str) -> list[tuple[str, float]]:
+        """Shared first stage (dense or hybrid BM25+dense RRF, per ``RETRIEVAL_MODE``) over all units."""
+        from memcomp.retrieval import BM25, fuse
+
+        snap = self._snap(version_id)
+        dense = self._ensure_indexed(version_id).search(version_id, query)
+        mode = self.ctx.settings.retrieval_mode
+        sparse = []
+        if mode == "hybrid":
+            bm = self.__dict__.setdefault("_bm25_cache", {})
+            if version_id not in bm:
+                bm[version_id] = BM25(snap.texts)
+            sparse = bm[version_id].search(query)
+        return fuse(dense, sparse, mode, self.ctx.settings.retrieval_rrf_k, universe=snap.texts)
 
     # -- helpers for claim-based methods ---------------------------------------
     def scope_memories(self, scope_id: str) -> list[MemoryRecord]:

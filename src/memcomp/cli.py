@@ -1,4 +1,4 @@
-"""Command-line entry point: ``memcomp check | init-db | chat | memories | versions``."""
+"""Command-line entry point: ``memcomp check | init-db | chat | memories | versions | verify | repair | rollback``."""
 from __future__ import annotations
 
 import argparse
@@ -23,7 +23,13 @@ def _runtime():
     repo = Repository(db, tok)
     llm = OllamaClient(tokenizer=tok)
     graph = connect_graph()
-    return db, repo, ResearchAgent(repo, llm, tok, projectors=[graph]), graph
+    from memcomp.config import PROJECT_ROOT
+    from memcomp.embeddings import get_embedder
+    from memcomp.vector_index import FaissIndexStore
+
+    emb = get_embedder()
+    vectors = FaissIndexStore(emb, export_dir=PROJECT_ROOT / "data" / "faiss")  # persisted, fingerprint-checked
+    return db, repo, ResearchAgent(repo, llm, tok, projectors=[graph], embedder=emb, vectors=vectors), graph
 
 
 def cmd_check(_: argparse.Namespace) -> int:
@@ -105,6 +111,43 @@ def cmd_versions(a: argparse.Namespace) -> int:
     return 0
 
 
+def _target_version(agent, a: argparse.Namespace) -> str | None:
+    if a.version:
+        return a.version
+    v = agent.repo.active_version(a.scope)
+    return v.version_id if v else None
+
+
+def cmd_verify(a: argparse.Namespace) -> int:
+    """Compare derived stores (FAISS, graph) with MySQL for a version (default: the active one)."""
+    _, _, agent, _ = _runtime()
+    vid = _target_version(agent, a)
+    if vid is None:
+        print("no version to verify")
+        return 1
+    rep = agent.versions.check(vid)
+    print(f"{vid} [{rep.strategy}]: {'CONSISTENT' if rep.ok else 'INCONSISTENT'} -> {rep.summary()}")
+    return 0 if rep.ok else 2
+
+
+def cmd_repair(a: argparse.Namespace) -> int:
+    _, _, agent, _ = _runtime()
+    vid = _target_version(agent, a)
+    if vid is None:
+        print("no version to repair")
+        return 1
+    rep = agent.versions.repair(vid)
+    print(f"{vid}: repaired {rep.repaired or 'nothing'} -> {rep.summary()}")
+    return 0 if rep.ok else 2
+
+
+def cmd_rollback(a: argparse.Namespace) -> int:
+    _, _, agent, _ = _runtime()
+    v = agent.versions.rollback(a.scope, reason="cli rollback")
+    print(f"scope {a.scope}: active version is now {v.version_id} ({v.strategy})")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="memcomp")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -114,9 +157,14 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--scope", default=None)
     c.add_argument("--title", default=None)
     c.set_defaults(fn=cmd_chat)
-    for name, fn in (("memories", cmd_memories), ("versions", cmd_versions)):
+    for name, fn in (("memories", cmd_memories), ("versions", cmd_versions), ("rollback", cmd_rollback)):
         q = sub.add_parser(name)
         q.add_argument("--scope", default=get_settings().default_scope)
+        q.set_defaults(fn=fn)
+    for name, fn in (("verify", cmd_verify), ("repair", cmd_repair)):
+        q = sub.add_parser(name, help=f"{name} derived stores of a version against MySQL")
+        q.add_argument("--scope", default=get_settings().default_scope)
+        q.add_argument("--version", default=None)
         q.set_defaults(fn=fn)
     a = p.parse_args(argv)
     configure_logging()

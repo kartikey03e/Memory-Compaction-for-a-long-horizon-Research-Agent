@@ -104,7 +104,7 @@ class Hierarchical(_Cached, MemoryMethod):
         top = [("s:" + x.summary.summary_id, snap.texts["s:" + x.summary.summary_id])
                for x in snap.summaries if x.summary.kind == "project"]
         top_keys = {k for k, _ in top}
-        hits = self._ensure_indexed(version_id).search(version_id, query)
+        hits = self._rank(version_id, query)
         ranked = top + [(k, snap.texts[k]) for k, _ in hits if k not in top_keys]
         return pack_context(self.ctx.tok, ranked, budget_r, provider=self.name, truncate_first=bool(top),
                             version_id=version_id, scores=dict(hits))

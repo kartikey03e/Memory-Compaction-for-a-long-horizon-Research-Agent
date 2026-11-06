@@ -20,13 +20,7 @@ def render_episode(ep: EpisodeRecord) -> str:
 
 
 class _Cached:
-    """Sealed versions are immutable, so their rendered snapshot can be cached."""
-
-    def _snap(self, version_id: str) -> VersionSnapshot:
-        cache = self.__dict__.setdefault("_snap_cache", {})
-        if version_id not in cache:
-            cache[version_id] = self.ctx.repo.render_snapshot(version_id, self.render)
-        return cache[version_id]
+    """Kept for import compatibility; snapshot caching now lives in ``MemoryMethod._snap``."""
 
 
 class _EpisodicBase(_Cached, MemoryMethod):

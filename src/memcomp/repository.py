@@ -623,15 +623,19 @@ class Repository:
             cur = s.get(M.ActiveVersion, scope_id)
             return VersionRecord.model_validate(s.get(M.MemoryVersion, cur.version_id)) if cur else None
 
-    def rollback(self, scope_id: str, reason: str | None = None) -> VersionRecord:
-        """Re-activate the version that was active before the current one."""
+    def rollback_target(self, scope_id: str) -> str:
+        """The version that was active before the current one."""
         with self.db.session() as s:
             last = s.scalars(select(M.VersionActivation).where(M.VersionActivation.scope_id == scope_id)
                              .order_by(M.VersionActivation.id.desc()).limit(1)).first()
             if last is None or last.previous_version_id is None:
                 raise VersionStateError(f"scope {scope_id} has no previous version to roll back to")
-            target = last.previous_version_id
-        return self.activate(target, reason or "rollback", _action="rollback")
+            return last.previous_version_id
+
+    def rollback(self, scope_id: str, reason: str | None = None) -> VersionRecord:
+        """Re-activate the version that was active before the current one (no store checks;
+        use ``VersionManager.rollback`` to also verify derived stores)."""
+        return self.activate(self.rollback_target(scope_id), reason or "rollback", _action="rollback")
 
     def activation_log(self, scope_id: str) -> list[dict[str, Any]]:
         with self.db.session() as s:

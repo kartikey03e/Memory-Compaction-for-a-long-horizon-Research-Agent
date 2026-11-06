@@ -249,3 +249,21 @@ def test_runner_labels_variants_and_resumes(bench_ctx, repo, tmp_path):
     assert len(combos[("M-I", 200)]) == nq  # the complete one was not re-run
     with pytest.raises(ValueError):
         runner.method_for("M-II@no_bundles", cfg)
+
+
+def test_runner_stops_on_systemic_build_failures(bench_ctx, tmp_path, monkeypatch):
+    from memcomp.bench.runner import SystemicFailureError
+    from memcomp.methods.claims import VectorOnly
+
+    def boom(self, scope_id, budget_b):
+        raise RuntimeError("embedding worker is not running")
+
+    monkeypatch.setattr(VectorOnly, "plan", boom)
+    runner = Runner(bench_ctx, out_root=tmp_path / "res")
+    cfg = RunConfig(name="f", methods=["truncation", "M-I"], budgets_b=[100, 200, 300], budgets_r=[200],
+                    extract_assistant=False)
+    with pytest.raises(SystemicFailureError):
+        runner.run([generate(6)], cfg)
+    out = next((tmp_path / "res").iterdir())
+    kinds = [json.loads(l)["kind"] for l in (out / "builds.jsonl").read_text().splitlines()]
+    assert kinds.count("build_failed") == 3 and kinds.count("build") == 3  # truncation done, then stop

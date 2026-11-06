@@ -49,3 +49,21 @@ On RMB test instances (seeds 100–119), at R = 400, for each B ∈ {150, 400, 1
 - 20 instances × 13 questions is modest power. Differences of a few points will have wide CIs.
 - The M-IV heuristics (salient-term pairing, update guards) were designed after observing pilot
   failures on separate probe and pilot data, not on test seeds 100–119.
+
+## Amendments
+
+### A1 — 2026-11-07, infrastructure only (no change to methods, data, metrics or analysis)
+- **E1 attempt 1 (`exp_2ef2bda977ae`) is void.** The embedding worker died silently about 6 minutes in
+  (no traceback; the system was at 10.66 of 11.26 GB swap, consistent with a memory-pressure kill). Every
+  M-I…M-IV build then failed while the non-embedding methods continued, giving 108 failed builds over 9
+  instances. The run was then killed at 02:02 when the app session that launched it ended. Its rows are
+  kept in the database and on disk, but excluded from all analysis.
+- **Fixes:**
+  - The embedding worker restarts itself and retries (up to 5 times, each logged). A test shows that
+    vectors are identical after a `SIGKILL` and restart.
+  - The runner stops after 3 consecutive build failures with the same error, so the run never continues
+    in a lopsided way.
+  - A detached launcher (`scripts/launch_detached.py`: own process session plus `caffeinate -i`) means the
+    run no longer depends on the app session.
+- E1–E5 restart from scratch on the amendment commit. Ingested scopes are reused: same instances,
+  extraction procedure and model, hence identical inputs.

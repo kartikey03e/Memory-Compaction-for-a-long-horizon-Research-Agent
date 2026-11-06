@@ -71,23 +71,41 @@ def _worker(conn, name: str, revision: str | None, device: str, batch_size: int)
 
 
 class SentenceTransformerEmbedder:
-    """sentence-transformers model served from an isolated worker process (with an in-process cache)."""
+    """sentence-transformers model served from an isolated worker process (with an in-process cache).
+
+    Self-healing: if the worker dies (observed in P6: silent SIGKILL under heavy memory pressure),
+    it is restarted and the request retried, up to ``max_restarts`` times. The model is
+    deterministic on CPU, so a restart cannot change any embedding. Restarts are logged and counted.
+    """
 
     def __init__(self, name: str, revision: str | None = None, device: str = "cpu", batch_size: int = 64,
-                 startup_timeout_s: float = 300.0):
+                 startup_timeout_s: float = 300.0, max_restarts: int = 5):
         self.name = name
         self.revision = revision or _cached_revision(name)
         self.device = device
+        self.batch_size = batch_size
+        self.startup_timeout_s = startup_timeout_s
+        self.max_restarts = max_restarts
+        self.restarts = 0
+        self._proc = None
+        self._start()
+        self._cache: dict[str, np.ndarray] = {}
+        self._lock = threading.Lock()
+        atexit.register(self.close)
+        log.info("Embedder %s@%s ready in worker pid %s (dim=%d, max_seq=%d, device=%s)", name, self.revision,
+                 self._proc.pid, self.dim, self.max_seq_length, device)
+
+    def _start(self) -> None:
         ctx = mp.get_context("spawn")  # fresh interpreter: no inherited faiss/OpenMP state
         self._conn, child = ctx.Pipe()
-        self._proc = ctx.Process(target=_worker, args=(child, name, revision, device, batch_size), daemon=True,
-                                 name="memcomp-embedder")
+        self._proc = ctx.Process(target=_worker, args=(child, self.name, self.revision, self.device,
+                                                       self.batch_size), daemon=True, name="memcomp-embedder")
         with _no_pseudo_main_file():
             self._proc.start()
         child.close()
-        if not self._conn.poll(startup_timeout_s):
+        if not self._conn.poll(self.startup_timeout_s):
             self.close()
-            raise EmbeddingError(f"embedding worker did not start within {startup_timeout_s}s")
+            raise EmbeddingError(f"embedding worker did not start within {self.startup_timeout_s}s")
         try:
             msg = self._conn.recv()
         except EOFError as e:
@@ -97,23 +115,32 @@ class SentenceTransformerEmbedder:
             self.close()
             raise EmbeddingError(f"embedding worker failed: {msg[1]}")
         self.dim, self.max_seq_length = msg[1], msg[2]
-        self._cache: dict[str, np.ndarray] = {}
-        self._lock = threading.Lock()
-        atexit.register(self.close)
-        log.info("Embedder %s@%s ready in worker pid %s (dim=%d, max_seq=%d, device=%s)", name, self.revision,
-                 self._proc.pid, self.dim, self.max_seq_length, device)
+
+    def _request(self, texts: list[str]) -> np.ndarray:
+        for attempt in range(self.max_restarts + 1):
+            try:
+                if not self._proc.is_alive():
+                    raise EOFError("worker not alive")
+                self._conn.send(texts)
+                status, payload = self._conn.recv()
+                if status != "ok":
+                    raise EmbeddingError(payload)  # a model error is not retried
+                return payload
+            except (EOFError, BrokenPipeError, ConnectionResetError, OSError) as e:
+                if attempt >= self.max_restarts:
+                    raise EmbeddingError(f"embedding worker died {self.restarts} times; giving up") from e
+                self.restarts += 1
+                log.warning("Embedding worker (pid %s, exit code %s) died: %s. Restart %d/%d.",
+                            self._proc.pid, self._proc.exitcode, type(e).__name__, self.restarts, self.max_restarts)
+                self.close()
+                self._start()
+        raise AssertionError("unreachable")
 
     def embed(self, texts: Sequence[str]) -> np.ndarray:
         with self._lock:
             missing = list(dict.fromkeys(t for t in texts if t not in self._cache))
             if missing:
-                if not self._proc.is_alive():
-                    raise EmbeddingError("embedding worker is not running")
-                self._conn.send(missing)
-                status, payload = self._conn.recv()
-                if status != "ok":
-                    raise EmbeddingError(payload)
-                for t, v in zip(missing, payload):
+                for t, v in zip(missing, self._request(missing)):
                     self._cache[t] = v
             if not texts:
                 return np.zeros((0, self.dim), dtype=np.float32)

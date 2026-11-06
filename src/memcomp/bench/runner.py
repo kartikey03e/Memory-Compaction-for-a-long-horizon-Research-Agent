@@ -36,6 +36,11 @@ class JudgeOut(BaseModel):
     correct: bool
 
 
+class SystemicFailureError(RuntimeError):
+    """Raised when builds keep failing with the same error: continuing would only produce a lopsided
+    experiment (observed in P6 E1 attempt 1). The run stops; completed rows are kept and resumable."""
+
+
 @dataclass
 class RunConfig:
     name: str
@@ -125,6 +130,8 @@ class Runner:
         self.answer_prompt = load_prompt(*ANSWER)
         self.judge_prompt = load_prompt("judge", "v1")
         self.extractor = MemoryExtractor(self.llm, load_prompt(*EXTRACTION))
+        self.max_consecutive_build_failures = 3
+        self._fail_streak: list[str] = []
 
     def experiment_config(self, cfg: RunConfig, instances: Sequence[BenchInstance]) -> dict[str, Any]:
         emb = self.mctx.require_vectors().embedder
@@ -224,8 +231,15 @@ class Runner:
         except Exception as e:  # noqa: BLE001 - a failed build is a result, not a crash
             builds.write(json.dumps({"kind": "build_failed", "instance_id": inst.instance_id, "method": label,
                                      "budget_b": b, "error": f"{type(e).__name__}: {e}"[:500]}) + "\n")
+            builds.flush()
             log.error("build %s B=%s failed: %s", m.name, b, e)
+            self._fail_streak.append(type(e).__name__)
+            streak = self._fail_streak[-self.max_consecutive_build_failures:]
+            if len(streak) == self.max_consecutive_build_failures and len(set(streak)) == 1:
+                raise SystemicFailureError(
+                    f"{len(streak)} consecutive builds failed with {streak[0]}; stopping (resumable)") from e
             return
+        self._fail_streak.clear()
         build_s = time.perf_counter() - t0
         snap = self.repo.render_snapshot(v.version_id, m.render)
         retained = "\n".join(snap.texts.values())

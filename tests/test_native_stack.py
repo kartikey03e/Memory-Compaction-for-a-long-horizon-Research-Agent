@@ -42,3 +42,26 @@ def test_faiss_and_embedder_coexist_without_omp_abort():
 def test_torch_never_loaded_in_test_process():
     """Runs after the method tests (file order): nothing in-process may have pulled in torch."""
     assert "torch" not in sys.modules
+
+
+def test_embedder_recovers_from_killed_worker():
+    """P6 incident: the worker was SIGKILLed (memory pressure). It must restart and give identical vectors."""
+    if importlib.util.find_spec("sentence_transformers") is None:
+        pytest.skip("sentence-transformers not installed")
+    script = """
+import os, signal, numpy as np
+from memcomp.embeddings import SentenceTransformerEmbedder
+e = SentenceTransformerEmbedder("sentence-transformers/all-MiniLM-L6-v2")
+a = e.embed(["dropout is 0.1"])
+os.kill(e._proc.pid, signal.SIGKILL); e._proc.join(5)
+b = e.embed(["optimizer is AdamW", "dropout is 0.1"])
+e._cache.clear()
+c = e.embed(["dropout is 0.1"])
+assert e.restarts == 1, e.restarts
+assert np.allclose(a[0], c[0], atol=1e-6)
+print("OK", e.restarts)
+e.close()
+"""
+    r = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert "OK 1" in r.stdout

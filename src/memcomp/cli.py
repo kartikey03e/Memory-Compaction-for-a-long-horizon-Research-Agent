@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from memcomp.config import get_settings
 from memcomp.logging_setup import configure_logging
@@ -148,6 +149,47 @@ def cmd_rollback(a: argparse.Namespace) -> int:
     return 0
 
 
+def _bench_runner():
+    from memcomp.bench.runner import Runner
+    from memcomp.methods import MethodContext
+
+    _, repo, agent, graph = _runtime()
+    m = agent.mctx
+    return Runner(MethodContext(repo=repo, tok=m.tok, settings=m.settings, llm=m.llm, embedder=m.embedder,
+                                vectors=m.vectors, graph=graph))
+
+
+def _ints(s: str) -> list[int]:
+    return [int(x) for x in s.split(",") if x]
+
+
+def _methods(s: str) -> list[str]:
+    from memcomp.methods import REGISTRY
+    return sorted(REGISTRY) if s == "all" else s.split(",")
+
+
+def cmd_bench(a: argparse.Namespace) -> int:
+    from memcomp.bench.report import write_report
+    from memcomp.bench.runner import RunConfig
+
+    if a.dataset == "report":
+        print(write_report(Path(a.results_dir)))
+        return 0
+    if a.dataset == "rmb":
+        from memcomp.bench.rmb import generate
+        instances = [generate(seed, a.sessions) for seed in _ints(a.seeds)]
+    else:
+        from memcomp.bench import longmemeval as L
+        data = L.load(a.file)
+        instances = [L.to_instance(r, None if a.distractors < 0 else a.distractors, a.seed)
+                     for r in L.sample(data, a.n, a.seed)]
+    cfg = RunConfig(name=a.name or f"{a.dataset}-pilot", methods=_methods(a.methods), budgets_b=_ints(a.B),
+                    budgets_r=_ints(a.R), judge=a.judge, extract_assistant=not a.no_assistant, notes=a.notes)
+    exp_id, out = _bench_runner().run(instances, cfg)
+    print(f"experiment {exp_id}: {write_report(out)}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="memcomp")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -166,6 +208,29 @@ def main(argv: list[str] | None = None) -> int:
         q.add_argument("--scope", default=get_settings().default_scope)
         q.add_argument("--version", default=None)
         q.set_defaults(fn=fn)
+    b = sub.add_parser("bench", help="run benchmarks (rmb | longmemeval) or build a report")
+    bs = b.add_subparsers(dest="dataset", required=True)
+    for ds in ("rmb", "longmemeval"):
+        x = bs.add_parser(ds)
+        x.add_argument("--methods", default="all", help="comma list or 'all'")
+        x.add_argument("--B", default="300,800", help="storage budgets, comma list")
+        x.add_argument("--R", default="400", help="retrieval budgets, comma list")
+        x.add_argument("--judge", action="store_true", help="also score with the LLM judge")
+        x.add_argument("--no-assistant", action="store_true", help="do not extract from assistant turns")
+        x.add_argument("--name", default=None)
+        x.add_argument("--notes", default=None)
+        x.set_defaults(fn=cmd_bench)
+        if ds == "rmb":
+            x.add_argument("--seeds", default="0")
+            x.add_argument("--sessions", type=int, default=6)
+        else:
+            x.add_argument("--file", default="data/datasets/longmemeval/longmemeval_s_cleaned.json")
+            x.add_argument("--n", type=int, default=2, help="questions (stratified by type)")
+            x.add_argument("--distractors", type=int, default=2, help="-1 = full haystack (official setting)")
+            x.add_argument("--seed", type=int, default=0)
+    r = bs.add_parser("report")
+    r.add_argument("results_dir")
+    r.set_defaults(fn=cmd_bench)
     a = p.parse_args(argv)
     configure_logging()
     return a.fn(a)

@@ -16,7 +16,7 @@ from memcomp.schemas import EpisodeRecord, Role
 
 
 def render_episode(ep: EpisodeRecord) -> str:
-    return f"[{ep.created_at:%Y-%m-%d %H:%M} {ep.role.value}] {ep.content}"
+    return f"[{ep.when:%Y-%m-%d %H:%M} {ep.role.value}] {ep.content}"
 
 
 class _Cached:

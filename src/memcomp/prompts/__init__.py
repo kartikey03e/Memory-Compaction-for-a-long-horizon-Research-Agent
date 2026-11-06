@@ -31,5 +31,5 @@ def load_prompt(name: str, version: str = "v1") -> Prompt:
     return Prompt(name, version, path.read_text(encoding="utf-8").strip())
 
 
-EXTRACTION = ("extraction", "v1")
+EXTRACTION = ("extraction", "v2")  # v2: atomic claims (default since P5); v1 kept for reproduction
 ANSWER = ("answer", "v2")

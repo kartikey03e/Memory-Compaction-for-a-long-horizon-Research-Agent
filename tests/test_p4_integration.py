@@ -48,14 +48,18 @@ def test_bm25_and_rrf_deterministic():
 
 
 def test_hybrid_rescues_exact_value_queries(repo, tok, fake_llm, m4_scope, monkeypatch):
-    for mode, expect_top in (("hybrid", True), ("dense", False)):
+    """Dense retrieval with a non-discriminating embedder is query-blind; hybrid ranks the exact value first."""
+    tops = {}
+    for mode in ("dense", "hybrid"):
         monkeypatch.setenv("RETRIEVAL_MODE", mode)
         get_settings.cache_clear()
         c = MethodContext(repo=repo, tok=tok, settings=get_settings(), llm=fake_llm, embedder=FlatEmbedder())
         m = get_method("M-II", c)
         v = m.build(m4_scope, 2000)
-        top = m.retrieve(v.version_id, "93.1", 60).text.split("\n")[0]
-        assert ("93.1" in top) is expect_top, (mode, top)
+        tops[mode] = {q: m.retrieve(v.version_id, q, 60).unit_keys for q in ("93.1", "AdamW")}
+    assert tops["dense"]["93.1"] == tops["dense"]["AdamW"]  # dense ranking ignores the query here
+    hybrid_top = m.retrieve(v.version_id, "93.1", 60).text.split("\n")[0]
+    assert "93.1" in hybrid_top
 
 
 def test_version_config_independent_of_retrieval_settings(ctx, m4_scope, monkeypatch):

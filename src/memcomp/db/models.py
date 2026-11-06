@@ -85,6 +85,9 @@ class Episode(Base):
     token_count: Mapped[int] = mapped_column(Integer)
     source_id: Mapped[str | None] = mapped_column(fk("sources.source_id"))
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    # When the interaction happened at its source (e.g. a dataset's session date). NULL = created_at.
+    # Temporal ordering, provenance dates and rendering use COALESCE(occurred_at, created_at).
+    occurred_at: Mapped[datetime | None] = mapped_column(TS)
     __table_args__ = (
         UniqueConstraint("session_id", "turn_idx", name="uq_episode_session_turn"),
         Index("ix_episodes_scope_created", "scope_id", "created_at"),

@@ -6,9 +6,10 @@ Research prototype for the question:
 > compaction (M-IV) preserve more research-critical information and support better
 > long-horizon reasoning than simpler memory approaches?
 
-M-IV is a hypothesis under test, not an assumption. **Current status: P0–P4.**
-Baselines, M-I…M-IV, hybrid retrieval and cross-store integration are implemented and tested
-for *correctness*. The benchmark/evaluation (P5) is not built yet, so **no comparative results exist**.
+M-IV is a hypothesis under test, not an assumption. **Current status: P0–P5.**
+Methods, integration and the evaluation harness are implemented and tested for *correctness*. Only small
+pilot runs exist (descriptive, few questions). **No comparative claim can be made yet**; that needs the
+P6 experiments (budget sweeps, enough instances, statistical testing).
 
 ## Memory methods (P2)
 
@@ -114,6 +115,70 @@ Fast-path retrieval trusts fingerprints; full verification happens on `check`, `
 .venv/bin/memcomp rollback --scope my-project     # previous version, stores re-verified first
 ```
 
+## Evaluation (P5)
+
+```bash
+.venv/bin/memcomp bench rmb --seeds 0,1,2 --methods all --B 250,700 --R 400 --judge --no-assistant
+.venv/bin/memcomp bench longmemeval --n 6 --distractors 2 --B 800,2500 --R 600 --judge
+.venv/bin/memcomp bench report data/results/<experiment_id>
+```
+
+**Protocol.** Each instance is ingested **once** into an immutable scope: episodes carry the dataset's source time
+(`occurred_at`), and memories are extracted with prompt v2. Every method then builds a version from that same
+scope at each B, and answers every question at each R with the same answer prompt, LLM settings and date line.
+Ingestion is idempotent; a complete ingest is marked by a write-once manifest, and partial ingests are never
+reused.
+
+**Data sets**
+- **RMB (Research Memory Benchmark, `bench/rmb.py`).** Deterministic templates (seeded, no LLM), one multi-session
+  research project per instance. Question types: exact_recall, current_value, previous_value, contradiction,
+  decision, open_question, resolved_question, dependency, temporal and abstention. It includes distractors with
+  confusable numbers and paraphrased repetitions. Each question has deterministic keys, stale values, evidence
+  sessions and the research-critical facts a version should retain. Property-tested over 25 seeds.
+- **LongMemEval S** (`bench/longmemeval.py`). Validated on all 500 records of `longmemeval_s_cleaned.json`
+  (SHA-256 `d6f21ea9…`, downloaded to `data/datasets/`, git-ignored). Full haystacks (~48 sessions) are too slow
+  for per-turn local extraction, so pilots use **answer sessions + k seeded distractors**. That is labelled in
+  every result and is **not** the official LongMemEval_S setting; `--distractors -1` gives the full haystack.
+- **LoCoMo** (`bench/locomo.py`). Written to the published layout but **unvalidated**: the data has not been
+  downloaded, and it is tested only on a hand-made fixture.
+- **MemoryAgentBench:** not implemented (deferred).
+
+**Metrics (per question, raw JSONL rows).** The key/value scorers are primary; the judge is secondary.
+
+| Metric | What it measures |
+|---|---|
+| `correct_det` | All key groups present (number-aware: `0.10 == 0.1`, `10,000 == 10000`); for abstention questions, "says it's unavailable" |
+| `stale` | A superseded value given while the current one is missing |
+| `judge_correct` | Qwen judge with a type-aware rubric (`judge@v1`). The judge is the same model as the answerer, so self-preference bias is possible |
+| `retention` | Research-critical fact groups present in the version's **retained text** (memory-level, no LLM) |
+| `evidence_retained` / `evidence_recall_context` | Share of answer sessions represented in the version / in the retrieved context, via provenance in MySQL (not via what the LLM sees) |
+| cost | `stored_tokens`, `context_tokens`, build and answer seconds |
+
+Results go to `data/results/<experiment_id>/` (`config.json`, `results.jsonl`, `builds.jsonl`, `summary*.csv`,
+`report.md`). The full configuration (prompt ids, model digest, embedder and tokenizer revisions, git commit,
+datasets and subsets) is stored in the `experiments` table.
+
+**Pilot runs (descriptive only, far too small for conclusions).**
+- RMB seed 0: 13 questions, `exp_e7233dcb3392`.
+- LongMemEval: 2 questions with answer sessions + 2 distractors, `exp_777e84a48dd3`. All methods scored 0 here,
+  but 28% of extractions had failed, so this run is a pipeline diagnostic, not a result.
+
+Findings that shape P6:
+- **LongMemEval extraction failures.** All 26 failures were long assistant turns (372–561 tokens) whose atomic
+  extraction overflowed the output budget. Chunked extraction (≤250-token pieces; quotes still located in the
+  full episode) cut this to 1/26.
+- **Cost and noise of assistant-turn extraction.** Those 25 turns gave about 20 memories each, 24% of quotes were
+  unverified, and extraction took about 90 s per turn. Full LongMemEval_S ingestion with local Qwen is not
+  feasible, so P6 must decide the subset design and whether to extract from assistant turns.
+- **RMB, as observations.** At B = 250, M-IV retained fewer critical facts than M-II (its aliases, dates and edge
+  lines are charged to B, as designed). `full_history` is limited by R, not B: R = 400 shows only the latest
+  sessions. With n = 13, none of this is evidence for or against the hypothesis.
+
+**Extraction prompt v2** (default since P5; v1 kept). On a 6-message atomicity probe that is unrelated to any
+benchmark (`scripts/extraction_probe.py`): compound claims dropped from 57% to 0%, quotes stayed 100% verified,
+and "changed A→B" was split correctly in 1/2 cases (v1: 0/2). v2 yields about 3× more claims. The probe is too
+small to be more than a sanity check.
+
 ## Layout
 
 ```
@@ -123,7 +188,7 @@ src/memcomp/
   db/models.py         authoritative SQLAlchemy schema (13 tables)
   db/immutability.py   write-once DB triggers (SQLite+MySQL) + ORM guard
   db/engine.py         MySQL-first connect, SQLite fallback, Alembic upgrade
-  db/migrations/       Alembic: 0001 schema+triggers, 0002 summaries/version episodes, 0003 relation judgments
+  db/migrations/       Alembic: 0001 schema+triggers, 0002 summaries/version episodes, 0003 relation judgments, 0004 occurred_at
   tokenizer.py         the ONE token counter (real Qwen2.5 BPE) + canonical storage rendering
   llm.py               Ollama client (native /api/chat, JSON-schema output, num_ctx, seed)
   prompts/             versioned prompts; id = name@version#sha8
@@ -137,6 +202,7 @@ src/memcomp/
   methods/             memory methods: base contract, baselines, M-I/M-II (claims.py), M-III, summarizer,
                        M-IV (m4.py pipeline + m4_engine.py deterministic core)
   agent.py             multi-session research agent; builds/retrieves via MEMORY_METHOD
+  bench/               P5: schema, RMB generator, LongMemEval/LoCoMo adapters, ingest, runner, metrics, report
   cli.py               memcomp check | init-db | chat | memories | versions
 tests/                 mocked unit tests (FakeLLM)
 tests/integration/     REAL Ollama tests (-m ollama), MySQL/Neo4j tests (opt-in)
@@ -223,7 +289,6 @@ Mocked tests never claim LLM behaviour. Only `tests/integration/test_ollama_live
   be decided with evaluation data in P5, not tuned on single examples.
 - Retrieval trusts store fingerprints on the fast path. Tampering inside a store (fingerprint intact) is caught by
   `memcomp verify` and at activation, not on every query.
-- Source time = episode insertion time. Benchmarks with their own timestamps (P5) need an explicit episode timestamp.
 - Memories extracted during a session become retrievable only once a version is built at session end; until then the dialogue window covers them.
 - Extraction does not always split compound sentences (observed with Qwen 7B), and it ignores earlier sessions, so cross-session contradictions are left for P3.
 - If extraction fails, the episode is kept but no retry queue exists yet.

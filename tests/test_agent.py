@@ -64,7 +64,7 @@ def test_multi_session_snapshot_versions(repo, tok, fake_llm):
     v2 = agent.end_session(s2.session_id)
     assert v2.parent_version_id == v1.version_id
     assert len(repo.list_members(v2.version_id)) == 2 and len(repo.list_members(v1.version_id)) == 1
-    assert v2.prompt_versions["extraction"].startswith("extraction@v1#")
+    assert v2.prompt_versions["extraction"].startswith("extraction@v2#")
     # A different project scope is untouched
     s3 = agent.start_session("other")
     t3 = agent.ask(s3.session_id, "hello")

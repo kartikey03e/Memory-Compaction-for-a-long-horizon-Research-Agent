@@ -84,3 +84,36 @@ def test_schema_sent_to_llm(fake_llm):
     MemoryExtractor(fake_llm).extract(ep())
     schema = fake_llm.calls[0]["schema"]
     assert schema["properties"]["memories"]["type"] == "array"
+
+
+def test_split_for_extraction_keeps_verbatim_substrings(tok):
+    from memcomp.extraction import split_for_extraction
+
+    text = ("Para one sentence. " * 30).strip() + "\n\n" + ("Second paragraph, longer text here. " * 40).strip() \
+           + "\n" + "word " * 400
+    chunks = split_for_extraction(text, 60, tok.count)
+    assert len(chunks) > 3 and all(tok.count(c) <= 60 for c in chunks)
+    assert all(piece in text for c in chunks for piece in c.split("\n"))  # every piece is verbatim
+    assert split_for_extraction("short", 60, tok.count) == ["short"]
+
+
+def test_long_messages_extracted_in_chunks_with_exact_spans(fake_llm):
+    import re as _re
+
+    def per_sentence(t):
+        body = t.split("<<<", 1)[-1].rsplit(">>>", 1)[0]
+        sents = [s.strip() for s in _re.split(r"(?<=[.])\s+", body) if s.strip()]
+        return {"memories": [{"type": "Fact", "content": s, "origin": "source_stated", "confidence": 0.9,
+                              "evidence_quote": s, "relations": [{"rel": "RELATED", "target_index": 0}] if i else []}
+                             for i, s in enumerate(sents)]}
+
+    fake_llm.extract = per_sentence
+    content = " ".join(f"Setting number {i} has value {i * 7}." for i in range(80))
+    e = ep(content=content)
+    out = MemoryExtractor(fake_llm, chunk_tokens=120).extract(e)
+    assert len(fake_llm.calls) > 1  # chunked
+    assert len(out.memories) == 80
+    for m in out.memories:
+        assert m.evidence.match == EvidenceMatch.EXACT
+        assert content[m.evidence.span_start:m.evidence.span_end] == m.evidence.quote
+    assert all(j < len(out.memories) for m in out.memories for _, j in m.relations)

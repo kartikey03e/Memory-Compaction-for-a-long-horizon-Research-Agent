@@ -40,7 +40,12 @@ class Hierarchical(_Cached, MemoryMethod):
 
     # -- rendering ---------------------------------------------------------------
     def _session_dates(self, scope_id: str) -> dict[str, str]:
-        return {s.session_id: f"{s.started_at:%Y-%m-%d}" for s in self.ctx.repo.list_sessions(scope_id)}
+        """Session date = source time of its first episode (dataset date when known)."""
+        first: dict[str, object] = {}
+        for e in self.ctx.repo.list_episodes(scope_id=scope_id):
+            first.setdefault(e.session_id, e.when)
+        return {s.session_id: f"{first.get(s.session_id, s.started_at):%Y-%m-%d}"
+                for s in self.ctx.repo.list_sessions(scope_id)}
 
     def _render_summary(self, x: SummaryRecord, dates: dict[str, str]) -> str:
         if x.kind == "project":

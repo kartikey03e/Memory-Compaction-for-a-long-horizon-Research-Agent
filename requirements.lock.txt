@@ -31,6 +31,7 @@ neo4j==6.4.1
 networkx==3.7
 numpy==2.5.4
 packaging==26.3
+pandas==3.1.1
 pluggy==1.7.0
 pycparser==3.12
 pydantic==2.14.3
@@ -39,6 +40,7 @@ pydantic_core==2.50.4
 Pygments==2.21.0
 PyMySQL==1.2.3
 pytest==9.2.0
+python-dateutil==4.0.0
 python-dotenv==1.2.4
 pytz==2026.6
 PyYAML==6.0.3
@@ -52,6 +54,7 @@ setuptools==84.2.1
 shellingham==1.5.4
 SQLAlchemy==2.1.8
 sympy==1.14.0
+tabulate==0.10.0
 threadpoolctl==3.8.0
 tokenizers==0.23.3
 torch==2.15.0
@@ -61,3 +64,4 @@ truststore==0.10.5
 typer==0.28.0
 typing-inspection==0.4.5
 typing_extensions==4.16.0
+tzdata==2026.6

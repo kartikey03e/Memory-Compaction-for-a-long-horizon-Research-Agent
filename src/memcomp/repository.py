@@ -161,10 +161,35 @@ class Repository:
             s.flush()
             return SourceRecord.model_validate(row)
 
+    def find_source(self, kind: str, uri: str) -> tuple[SourceRecord, dict[str, Any]] | None:
+        with self.db.session() as s:
+            row = s.scalars(select(M.Source).where(M.Source.kind == kind, M.Source.uri == uri)
+                            .order_by(M.Source.created_at).limit(1)).first()
+            return (SourceRecord.model_validate(row), dict(row.meta or {})) if row else None
+
+    # ------------------------------------------------------------------ experiments
+    def create_experiment(self, name: str, config: dict[str, Any], config_hash: str,
+                          notes: str | None = None) -> str:
+        with self.db.session() as s:
+            eid = new_id("exp")
+            s.add(M.Experiment(experiment_id=eid, name=name, config=config, config_hash=config_hash, notes=notes))
+            return eid
+
+    def get_experiment(self, experiment_id: str) -> dict[str, Any]:
+        with self.db.session() as s:
+            r = s.get(M.Experiment, experiment_id)
+            if r is None:
+                raise NotFoundError(experiment_id)
+            return {"experiment_id": r.experiment_id, "name": r.name, "config": r.config,
+                    "config_hash": r.config_hash, "created_at": r.created_at, "notes": r.notes}
+
     # ------------------------------------------------------------------ episodes
     def record_episode(self, session_id: str, role: Role | str, content: str,
-                       source_id: str | None = None) -> EpisodeRecord:
-        """Append an immutable episode with the next turn index of its session."""
+                       source_id: str | None = None, occurred_at: Any = None) -> EpisodeRecord:
+        """Append an immutable episode with the next turn index of its session.
+
+        ``occurred_at``: when it happened at its source (e.g. a dataset's session date); naive UTC.
+        """
         role = Role(role)
         if not content:
             raise ValueError("Episode content must not be empty")
@@ -178,7 +203,8 @@ class Repository:
                            .where(M.Episode.session_id == session_id))
             row = M.Episode(episode_id=new_id("ep"), session_id=session_id, scope_id=sess.scope_id,
                             turn_idx=nxt, role=role.value, content=content, content_hash=sha256(content),
-                            token_count=self.tok.count(content), source_id=source_id)
+                            token_count=self.tok.count(content), source_id=source_id,
+                            occurred_at=occurred_at)
             s.add(row)
             s.flush()
             return EpisodeRecord.model_validate(row)
@@ -192,7 +218,8 @@ class Repository:
 
     def list_episodes(self, *, session_id: str | None = None, scope_id: str | None = None) -> list[EpisodeRecord]:
         with self.db.session() as s:
-            q = select(M.Episode).order_by(M.Episode.created_at, M.Episode.turn_idx)
+            q = select(M.Episode).order_by(func.coalesce(M.Episode.occurred_at, M.Episode.created_at),
+                                           M.Episode.created_at, M.Episode.turn_idx)
             if session_id:
                 q = q.where(M.Episode.session_id == session_id)
             if scope_id:
@@ -266,12 +293,13 @@ class Repository:
             return [self._to_memory(r, ev[r.memory_id]) for r in rows]
 
     def episode_times(self, episode_ids: Iterable[str]) -> dict[str, tuple[Any, str]]:
-        """episode_id -> (created_at, session_id) for temporal ordering and provenance dates."""
+        """episode_id -> (source time, session_id); source time = COALESCE(occurred_at, created_at)."""
         ids = list(set(episode_ids))
         if not ids:
             return {}
         with self.db.session() as s:
-            rows = s.execute(select(M.Episode.episode_id, M.Episode.created_at, M.Episode.session_id)
+            rows = s.execute(select(M.Episode.episode_id,
+                                    func.coalesce(M.Episode.occurred_at, M.Episode.created_at), M.Episode.session_id)
                              .where(M.Episode.episode_id.in_(ids))).all()
             return {r[0]: (r[1], r[2]) for r in rows}
 

@@ -184,6 +184,12 @@ class EpisodeRecord(_Read):
     token_count: int
     source_id: str | None
     created_at: datetime
+    occurred_at: datetime | None = None
+
+    @property
+    def when(self) -> datetime:
+        """Source time: when it happened (dataset date) or, if unknown, when it was recorded."""
+        return self.occurred_at or self.created_at
 
 
 class EvidenceRecord(_Read):

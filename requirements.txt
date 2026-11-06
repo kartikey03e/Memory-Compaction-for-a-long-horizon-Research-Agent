@@ -14,4 +14,6 @@ pytest>=8.3
 faiss-cpu>=1.9
 sentence-transformers>=3.3
 numpy>=2.0
-# Deferred to later phases (not installed yet): pandas/matplotlib (P5/P6), fastapi/uvicorn (P7).
+pandas>=2.2
+tabulate>=0.9
+# Deferred to later phases (not installed yet): matplotlib (P6), fastapi/uvicorn (P7).

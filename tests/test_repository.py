@@ -167,3 +167,18 @@ def test_storage_tokens_match_canonical_text(repo, tok):
     texts = repo.storage_text(snap)  # canonical renderer (keys "m:<id>")
     assert v.stored_tokens == sum(tok.count(t) for t in texts.values()) == sum(m.storage_tokens for m in snap.members)
     assert "RELATED->" in texts["m:" + ids[0]] and ep.episode_id in texts["m:" + ids[0]]
+
+
+def test_source_time_orders_and_dates_episodes(repo):
+    from datetime import datetime
+
+    from memcomp.methods.baselines import render_episode
+
+    s1, s2 = repo.create_session("t"), repo.create_session("t")
+    late = repo.record_episode(s1.session_id, "user", "later in source time", occurred_at=datetime(2023, 6, 1))
+    early = repo.record_episode(s2.session_id, "user", "earlier in source time", occurred_at=datetime(2023, 5, 1))
+    assert [e.episode_id for e in repo.list_episodes(scope_id="t")] == [early.episode_id, late.episode_id]
+    assert render_episode(early).startswith("[2023-05-01 00:00 user]")
+    assert repo.episode_times([late.episode_id])[late.episode_id][0] == datetime(2023, 6, 1)
+    plain = repo.record_episode(s1.session_id, "user", "no source time")
+    assert plain.occurred_at is None and plain.when == plain.created_at

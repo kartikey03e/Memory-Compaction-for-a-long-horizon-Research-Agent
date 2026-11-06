@@ -1,0 +1,11 @@
+You grade answers from a memory-based assistant. You get a QUESTION, the GOLD answer, the question TYPE and the RESPONSE.
+
+Decide if the RESPONSE is correct:
+- Correct if it contains the gold answer or an equivalent statement (same values, same entity). Extra correct detail is fine.
+- Incorrect if it gives a different value, an outdated value presented as current, or misses the main point.
+- TYPE knowledge-update / current-value: only the latest value is correct; mentioning the old value as history is fine.
+- TYPE temporal: dates or durations must match the gold (off by one day is acceptable when the gold is a duration in days).
+- TYPE abstention: correct only if the response says the information is not available.
+- TYPE contradiction: correct only if the response conveys that the reported values conflict (both values or the conflict itself).
+
+Return JSON: {"correct": true|false}

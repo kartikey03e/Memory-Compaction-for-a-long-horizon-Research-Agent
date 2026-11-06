@@ -17,7 +17,7 @@ def test_init_creates_schema_and_is_idempotent(db):
 
     assert db.backend == TEST_DB  # the suite really runs on the backend it claims
     assert EXPECTED <= set(table_names(db))
-    assert init_db(db) == "0003"  # second run is a no-op
+    assert init_db(db) == "0004"  # second run is a no-op
     q = ("SELECT count(*) FROM sqlite_master WHERE type='trigger'" if db.backend == "sqlite"
          else "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = DATABASE()")
     with db.engine.connect() as c:

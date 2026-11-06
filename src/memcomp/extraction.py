@@ -96,19 +96,84 @@ def locate_quote(haystack: str, quote: str) -> LocatedQuote:
     return LocatedQuote(q, None, None, EvidenceMatch.NONE)
 
 
+_PARA = re.compile(r"\n\s*\n|\n")
+_SENT = re.compile(r"(?<=[.!?])\s+")
+
+
+def split_for_extraction(text: str, max_tokens: int, count) -> list[str]:
+    """Split ``text`` into contiguous substrings of <= ``max_tokens`` tokens, preferring paragraph and
+    then sentence boundaries. Every piece is a verbatim substring, so quotes still locate exactly."""
+    if count(text) <= max_tokens:
+        return [text]
+    pieces: list[str] = []
+    for para in [p for p in _PARA.split(text) if p.strip()]:
+        if count(para) <= max_tokens:
+            pieces.append(para)
+            continue
+        for sent in [s for s in _SENT.split(para) if s.strip()]:
+            if count(sent) <= max_tokens:
+                pieces.append(sent)
+            else:  # a single huge sentence: cut on word boundaries
+                words, cur = sent.split(" "), ""
+                for w in words:
+                    cand = f"{cur} {w}".strip()
+                    if cur and count(cand) > max_tokens:
+                        pieces.append(cur)
+                        cand = w
+                    cur = cand
+                if cur:
+                    pieces.append(cur)
+    chunks: list[str] = []
+    for p in pieces:  # greedily re-join small pieces up to the limit
+        if chunks and count(chunks[-1] + "\n" + p) <= max_tokens:
+            chunks[-1] = chunks[-1] + "\n" + p
+        else:
+            chunks.append(p)
+    return chunks
+
+
 class MemoryExtractor:
-    def __init__(self, llm: LLMClient, prompt: Prompt | None = None, structured_retries: int = 1):
+    """``chunk_tokens``: messages longer than this are extracted piece by piece. Atomic extraction of a
+    long message otherwise produces more JSON than the output budget allows (observed on LongMemEval:
+    all 26 failures were assistant turns of 372-561 tokens)."""
+
+    def __init__(self, llm: LLMClient, prompt: Prompt | None = None, structured_retries: int = 1,
+                 chunk_tokens: int = 250, max_output_tokens: int = 1536):
         self.llm = llm
         self.prompt = prompt or load_prompt(*EXTRACTION)
         self.retries = structured_retries
+        self.chunk_tokens = chunk_tokens
+        self.max_output_tokens = max_output_tokens
+
+    @property
+    def config_id(self) -> str:
+        """Identity of the extraction procedure (prompt + chunking), recorded with every ingest."""
+        return f"{self.prompt.id}|chunk={self.chunk_tokens}|out={self.max_output_tokens}"
 
     def extract(self, episode: EpisodeRecord) -> ExtractionOutcome:
-        messages = [
-            {"role": "system", "content": self.prompt.text},
-            {"role": "user", "content": f"MESSAGE (role={episode.role}):\n<<<\n{episode.content}\n>>>"},
-        ]
-        result, resp = chat_structured(self.llm, messages, ExtractionResult, retries=self.retries)
-        return self.postprocess(episode, result, raw=[resp.text], model=resp.model)
+        from memcomp.tokenizer import get_tokenizer
+
+        chunks = split_for_extraction(episode.content, self.chunk_tokens, get_tokenizer().count)
+        merged: list = []
+        raws: list[str] = []
+        model = self.llm.model
+        for i, chunk in enumerate(chunks):
+            part = f" part {i + 1} of {len(chunks)}" if len(chunks) > 1 else ""
+            messages = [
+                {"role": "system", "content": self.prompt.text},
+                {"role": "user", "content": f"MESSAGE (role={episode.role}{part}):\n<<<\n{chunk}\n>>>"},
+            ]
+            result, resp = chat_structured(self.llm, messages, ExtractionResult, retries=self.retries,
+                                           max_tokens=self.max_output_tokens)
+            raws.append(resp.text)
+            model = resp.model
+            offset = len(merged)
+            for item in result.memories:  # relation indices are local to the chunk
+                item.relations = [r.model_copy(update={"target_index": r.target_index + offset})
+                                  for r in item.relations if r.target_index < len(result.memories)]
+                merged.append(item)
+        # Quotes are located against the FULL episode text, so spans stay exact.
+        return self.postprocess(episode, ExtractionResult.model_construct(memories=merged), raw=raws, model=model)
 
     def postprocess(self, episode: EpisodeRecord, result: ExtractionResult, *, raw: list[str],
                     model: str) -> ExtractionOutcome:

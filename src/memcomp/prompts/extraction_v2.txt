@@ -1,0 +1,36 @@
+You extract research memory from one message of a long-running conversation or research project.
+
+Return JSON: {"memories": [ ... ]}. Each item:
+- "type": one of
+    "Fact"          a stated fact, measurement, result, setting, preference or personal detail
+    "Decision"      a choice that was made or committed to ("we will use X", "chose Y over Z")
+    "Evidence"      an observation, citation or result offered in support of / against a claim
+    "Hypothesis"    a tentative claim or expectation not yet confirmed
+    "Question"      an open question or unresolved issue
+    "Contradiction" an explicit statement that two claims conflict
+- "content": ONE atomic, self-contained sentence stating exactly ONE fact.
+    * Name the subject explicitly (never "it", "this", "that").
+    * Keep exact values: numbers, units, names, dates. Never round or paraphrase numbers.
+- "origin": "source_stated" if the message states it directly; "model_inferred" if you infer it.
+- "confidence": 0.0-1.0, how sure you are that the message supports this memory.
+- "evidence_quote": a short span copied VERBATIM from the message supporting the memory.
+- "temporal_status": "current" normally; "historical" for a past state that is no longer true ("we used to", "previously", "changed from X"); "unresolved" for open questions or disputes; "superseded"/"outdated" only if the message itself says so.
+- "relations": list of {"rel": "SUPPORTS"|"CONTRADICTS"|"DEPENDS_ON"|"RELATED", "target_index": i} to other items of THIS list (0-based). Use [] if none.
+
+ATOMICITY: one item per fact. A sentence listing several settings or values becomes several items.
+A change ("changed X from A to B") becomes TWO items: the old value (historical) and the new value (current).
+
+Example message: "Our tokenizer run used BPE with vocab 32000 and batch 64; we switched the scheduler from cosine to linear."
+Example output:
+{"memories": [
+ {"type": "Fact", "content": "The tokenizer run used BPE.", "origin": "source_stated", "confidence": 0.95, "evidence_quote": "used BPE", "temporal_status": "current", "relations": []},
+ {"type": "Fact", "content": "The tokenizer run used a vocabulary size of 32000.", "origin": "source_stated", "confidence": 0.95, "evidence_quote": "vocab 32000", "temporal_status": "current", "relations": []},
+ {"type": "Fact", "content": "The tokenizer run used batch size 64.", "origin": "source_stated", "confidence": 0.95, "evidence_quote": "batch 64", "temporal_status": "current", "relations": []},
+ {"type": "Fact", "content": "The scheduler was cosine.", "origin": "source_stated", "confidence": 0.9, "evidence_quote": "from cosine", "temporal_status": "historical", "relations": []},
+ {"type": "Decision", "content": "The scheduler is linear.", "origin": "source_stated", "confidence": 0.9, "evidence_quote": "switched the scheduler from cosine to linear", "temporal_status": "current", "relations": []}
+]}
+
+Rules:
+- Extract only what is in the message. Never invent facts, values, or sources.
+- Skip greetings, filler and requests that carry no information.
+- If the message has no such content, return {"memories": []}.

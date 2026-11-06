@@ -68,5 +68,12 @@ def test_all_methods_on_shared_pool(stack, tok):
     print(f"\n{'method':14}{'stored':>7}{'ctx':>5}  hit  question / answer")
     for r in rows:
         print(f"{r[0]:14}{r[1]:>7}{r[2]:>5}  {'Y' if r[4] else '-'}    {r[3]} -> {r[5]}")
-    # Pipeline sanity only: the keep-everything reference must be able to answer.
-    assert all(r[4] for r in rows if r[0] == "full_history")
+    # Pipeline sanity only: with R large enough to hold the WHOLE history, the keep-everything reference
+    # must answer. (At R=400 full_history is R-limited and may legitimately miss older sessions.)
+    m = get_method("full_history", agent.mctx)
+    v = m.build("live-p2", None)
+    for q, expected in QUESTIONS:
+        ctx = m.retrieve(v.version_id, q, v.stored_tokens + 200)
+        assert ctx.tokens <= v.stored_tokens + 200 and len(ctx.unit_keys) == len(repo.snapshot(v.version_id).episodes)
+        ans = agent.llm.chat(answer_messages(prompt, ctx, q)).text
+        assert expected in ans, ans

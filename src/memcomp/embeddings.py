@@ -46,6 +46,8 @@ class Embedder(Protocol):
 def _worker(conn, name: str, revision: str | None, device: str, batch_size: int) -> None:  # pragma: no cover - child
     """Child process: owns torch + the model; answers embed requests over a pipe."""
     try:
+        if "faiss" in sys.modules:  # torch + faiss in one process segfaults (two libomp runtimes)
+            raise RuntimeError("faiss is loaded in the embedding worker; refusing to start (libomp clash)")
         from sentence_transformers import SentenceTransformer
 
         try:
@@ -160,18 +162,27 @@ class SentenceTransformerEmbedder:
 
 @contextlib.contextmanager
 def _no_pseudo_main_file():
-    """``spawn`` re-imports ``__main__`` from its ``__file__``; for ``<stdin>``/``<string>`` that
-    file does not exist and the child dies. The worker needs nothing from ``__main__``, so hide it."""
+    """Stop ``spawn`` from re-importing the parent's ``__main__`` in the worker.
+
+    The worker needs nothing from ``__main__``. Re-importing it is harmful: a main script that
+    imports faiss at top level (e.g. scripts/run_p6.py via memcomp.bench.runner) would load faiss's
+    libomp next to torch's in the worker -> SIGSEGV (exit -11) on the first encode. This caused both
+    failed P6 E1 attempts. It also breaks ``<stdin>``/``<string>`` mains, whose file does not exist.
+    """
     main = sys.modules.get("__main__")
-    f = getattr(main, "__file__", None)
-    if f and f.startswith("<"):
-        del main.__file__
-        try:
-            yield
-        finally:
-            main.__file__ = f
-    else:
+    saved = {k: getattr(main, k) for k in ("__file__", "__spec__") if main is not None and hasattr(main, k)}
+    try:
+        if main is not None:
+            if "__file__" in saved:
+                del main.__file__
+            main.__spec__ = None
         yield
+    finally:
+        if main is not None:
+            for k, v in saved.items():
+                setattr(main, k, v)
+            if "__spec__" not in saved and hasattr(main, "__spec__"):
+                del main.__spec__
 
 
 def _cached_revision(name: str) -> str | None:

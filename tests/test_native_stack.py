@@ -65,3 +65,22 @@ e.close()
     r = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr[-2000:]
     assert "OK 1" in r.stdout
+
+
+def test_worker_survives_main_script_that_imports_faiss(tmp_path):
+    """Root cause of both failed P6 E1 attempts: spawn re-imported the parent's main script, which
+    imported faiss, into the torch worker -> SIGSEGV (-11) on the first encode."""
+    if importlib.util.find_spec("sentence_transformers") is None:
+        pytest.skip("sentence-transformers not installed")
+    script = tmp_path / "driver_like_run_p6.py"
+    script.write_text(
+        "import faiss  # noqa\n"
+        "import memcomp.bench.runner  # noqa  (imports faiss transitively, like scripts/run_p6.py)\n"
+        "from memcomp.embeddings import SentenceTransformerEmbedder\n"
+        "if __name__ == '__main__':\n"
+        "    e = SentenceTransformerEmbedder('sentence-transformers/all-MiniLM-L6-v2', max_restarts=0)\n"
+        "    print('OK', e.embed(['The optimizer is now LAMB.', 'Batch size 256.']).shape, e.restarts)\n"
+        "    e.close()\n")
+    r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert "OK (2, 384) 0" in r.stdout

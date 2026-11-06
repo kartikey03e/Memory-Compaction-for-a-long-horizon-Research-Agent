@@ -67,3 +67,16 @@ On RMB test instances (seeds 100–119), at R = 400, for each B ∈ {150, 400, 1
     run no longer depends on the app session.
 - E1–E5 restart from scratch on the amendment commit. Ingested scopes are reused: same instances,
   extraction procedure and model, hence identical inputs.
+
+### A2 — 2026-11-07, infrastructure only; corrects the diagnosis in A1
+- **A1's memory-pressure explanation was wrong.** E1 attempt 2 (`exp_5fb335dc2346`) showed the worker dying
+  with **exit code -11 (SIGSEGV)** on the first M-I embedding, every time, including after each restart.
+- **Root cause, reproduced:** `multiprocessing` *spawn* re-imports the parent's main script in the worker.
+  `scripts/run_p6.py` imports `memcomp.bench.runner`, which imports faiss, so faiss's libomp was loaded next
+  to torch's inside the worker and segfaulted. The pilots ran through the `memcomp` CLI, whose main module
+  imports nothing heavy, so they were unaffected.
+- **Fix:** the worker never imports the parent's `__main__`, and it refuses to start if faiss is present.
+  A regression test with a driver-like script fails without the fix and passes with it.
+- E1 attempt 2 is **void** (excluded from analysis, kept on record). E1–E5 restart from scratch on this
+  commit. The self-healing worker and fail-fast from A1 stay in place: fail-fast is what stopped attempt 2
+  after about 3 minutes instead of letting it run on lopsided for hours.

@@ -66,6 +66,41 @@ class LinkOrigin(StrEnum):
     EXTRACTION = "extraction"  # proposed by the LLM during extraction
     DETERMINISTIC = "deterministic"  # created by rule-based code
     CONSOLIDATION = "consolidation"  # created when merging memories
+    CLASSIFICATION = "classification"  # LLM relation label accepted by deterministic rules
+
+
+class RelationLabel(StrEnum):
+    """Raw LLM relation between a NEW claim and an OLDER claim (M-IV)."""
+
+    SAME = "same"  # paraphrase / duplicate
+    UPDATE = "update"  # new replaces old (same attribute, changed value/decision)
+    CONTRADICTION = "contradiction"  # conflict with no indication either replaces the other
+    SUPPORTS = "supports"  # new is evidence for old
+    DEPENDS_ON = "depends_on"  # new only makes sense given old
+    UNRELATED = "unrelated"
+
+
+class PairJudgment(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    candidate: int = Field(ge=1)
+    relation: RelationLabel
+    confidence: float = Field(ge=0.0, le=1.0)
+
+
+class RelationBatch(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    judgments: list[PairJudgment] = Field(default_factory=list, max_length=20)
+
+
+class JudgmentRecord(BaseModel):
+    model_config = ConfigDict(from_attributes=True, frozen=True)
+    new_memory_id: str
+    old_memory_id: str
+    label: RelationLabel
+    confidence: float
+    cosine: float | None
+    prompt_version: str
+    llm_model: str
 
 
 # ---------------------------------------------------------------------------

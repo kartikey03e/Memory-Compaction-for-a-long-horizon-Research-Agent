@@ -22,6 +22,7 @@ from memcomp.logging_setup import get_logger
 from memcomp.schemas import (
     EpisodeRecord,
     EvidenceRecord,
+    JudgmentRecord,
     LinkOrigin,
     LinkRecord,
     MemberRecord,
@@ -249,16 +250,108 @@ class Repository:
             ev = self._evidence_for(s, list(memory_ids))
             return [self._to_memory(rows[i], ev[i]) for i in memory_ids]
 
-    def list_memories(self, *, scope_id: str | None = None, session_id: str | None = None) -> list[MemoryRecord]:
+    def list_memories(self, *, scope_id: str | None = None, session_id: str | None = None,
+                      created_by: str | None = None) -> list[MemoryRecord]:
+        """``created_by='extraction'`` gives the shared input pool every method builds from."""
         with self.db.session() as s:
             q = select(M.Memory).order_by(M.Memory.created_at, M.Memory.memory_id)
             if scope_id:
                 q = q.where(M.Memory.scope_id == scope_id)
             if session_id:
                 q = q.where(M.Memory.session_id == session_id)
+            if created_by:
+                q = q.where(M.Memory.created_by == created_by)
             rows = list(s.scalars(q))
             ev = self._evidence_for(s, [r.memory_id for r in rows])
             return [self._to_memory(r, ev[r.memory_id]) for r in rows]
+
+    def episode_times(self, episode_ids: Iterable[str]) -> dict[str, tuple[Any, str]]:
+        """episode_id -> (created_at, session_id) for temporal ordering and provenance dates."""
+        ids = list(set(episode_ids))
+        if not ids:
+            return {}
+        with self.db.session() as s:
+            rows = s.execute(select(M.Episode.episode_id, M.Episode.created_at, M.Episode.session_id)
+                             .where(M.Episode.episode_id.in_(ids))).all()
+            return {r[0]: (r[1], r[2]) for r in rows}
+
+    # ------------------------------------------------------------------ M-IV support
+    def find_judgments(self, pairs: Iterable[tuple[str, str]], prompt_version: str,
+                       llm_model: str) -> dict[tuple[str, str], JudgmentRecord]:
+        """Cached LLM relation judgments for (new, old) pairs."""
+        pairs = list(pairs)
+        if not pairs:
+            return {}
+        news = {n for n, _ in pairs}
+        with self.db.session() as s:
+            q = (select(M.RelationJudgment).where(M.RelationJudgment.new_memory_id.in_(news),
+                                                  M.RelationJudgment.prompt_version == prompt_version,
+                                                  M.RelationJudgment.llm_model == llm_model)
+                 .order_by(M.RelationJudgment.id))
+            want = set(pairs)
+            out: dict[tuple[str, str], JudgmentRecord] = {}
+            for r in s.scalars(q):
+                key = (r.new_memory_id, r.old_memory_id)
+                if key in want and key not in out:
+                    out[key] = JudgmentRecord.model_validate(r)
+            return out
+
+    def save_judgments(self, scope_id: str, judgments: Sequence[JudgmentRecord]) -> int:
+        with self.db.session() as s:
+            for j in judgments:
+                s.add(M.RelationJudgment(scope_id=scope_id, new_memory_id=j.new_memory_id,
+                                         old_memory_id=j.old_memory_id, label=j.label.value,
+                                         confidence=j.confidence, cosine=j.cosine,
+                                         prompt_version=j.prompt_version, llm_model=j.llm_model))
+            return len(judgments)
+
+    def consolidate(self, *, scope_id: str, parents: Sequence[MemoryRecord], representative: MemoryRecord,
+                    key: str, method: str) -> MemoryRecord:
+        """Create (or reuse, by ``key``) a consolidated memory for a cluster of paraphrases.
+
+        Content/type come from ``representative`` (no LLM rewriting, so exact values are kept);
+        evidence is the union of all parents' evidence; lineage via ``DERIVED_FROM`` links.
+        Parents are never modified.
+        """
+        with self.db.session() as s:
+            for row in s.scalars(select(M.Memory).where(M.Memory.scope_id == scope_id,
+                                                        M.Memory.created_by == "consolidation",
+                                                        M.Memory.content_hash == sha256(representative.content))):
+                if (row.meta or {}).get("consolidation_key") == key:
+                    ev = self._evidence_for(s, [row.memory_id])
+                    return self._to_memory(row, ev[row.memory_id])
+            mid = new_id("m")
+            origin = ("source_stated" if any(p.origin.value == "source_stated" for p in parents)
+                      else "model_inferred")
+            row = M.Memory(memory_id=mid, scope_id=scope_id, session_id=representative.session_id,
+                           type=representative.type.value, content=representative.content, origin=origin,
+                           confidence=max(p.confidence for p in parents),
+                           asserted_validity=(representative.asserted_validity.value
+                                              if representative.asserted_validity else None),
+                           created_by="consolidation", extraction_episode_id=None,
+                           prompt_version=representative.prompt_version, llm_model=representative.llm_model,
+                           content_hash=sha256(representative.content),
+                           token_count=self.tok.count(representative.content),
+                           meta={"consolidation_key": key, "method": method,
+                                 "parents": [p.memory_id for p in parents],
+                                 "representative": representative.memory_id})
+            s.add(row)
+            s.flush()
+            seen = set()
+            for p in parents:
+                for e in p.evidence:
+                    k = (e.episode_id, e.span_start, e.span_end, e.quote)
+                    if k in seen:
+                        continue
+                    seen.add(k)
+                    s.add(M.MemoryEvidence(memory_id=mid, episode_id=e.episode_id, source_id=e.source_id,
+                                           span_start=e.span_start, span_end=e.span_end, quote=e.quote,
+                                           match=e.match.value))
+                s.add(M.MemoryLink(src_id=mid, dst_id=p.memory_id, rel="DERIVED_FROM", version_id=None,
+                                   origin=LinkOrigin.CONSOLIDATION.value, confidence=1.0))
+            s.flush()
+            ev = self._evidence_for(s, [mid])
+            return self._to_memory(row, ev[mid])
 
     def list_links(self, memory_ids: Iterable[str], version_id: str | None = None) -> list[LinkRecord]:
         """Links among ``memory_ids``: scope-wide (version NULL) plus those of ``version_id``."""
@@ -412,6 +505,9 @@ class Repository:
         members = self.list_members(version_id)
         mems = {m.memory_id: m for m in self.get_memories([m.memory_id for m in members])} if members else {}
         links = self.list_links(mems.keys(), version_id)
+        if (version.config or {}).get("link_scope") == "version":
+            # Methods that decide every edge themselves (M-IV) ignore scope-wide extraction links.
+            links = [l for l in links if l.version_id == version_id]
         with self.db.session() as s:
             eps = s.execute(select(M.Episode, M.VersionEpisode.storage_tokens)
                             .join(M.VersionEpisode, M.VersionEpisode.episode_id == M.Episode.episode_id)

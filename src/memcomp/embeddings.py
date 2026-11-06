@@ -14,7 +14,9 @@ used: it can silently produce incorrect results.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import multiprocessing as mp
+import sys
 import threading
 from pathlib import Path
 from typing import Protocol, Sequence
@@ -80,12 +82,17 @@ class SentenceTransformerEmbedder:
         self._conn, child = ctx.Pipe()
         self._proc = ctx.Process(target=_worker, args=(child, name, revision, device, batch_size), daemon=True,
                                  name="memcomp-embedder")
-        self._proc.start()
+        with _no_pseudo_main_file():
+            self._proc.start()
         child.close()
         if not self._conn.poll(startup_timeout_s):
             self.close()
             raise EmbeddingError(f"embedding worker did not start within {startup_timeout_s}s")
-        msg = self._conn.recv()
+        try:
+            msg = self._conn.recv()
+        except EOFError as e:
+            self.close()
+            raise EmbeddingError(f"embedding worker exited during startup (exit code {self._proc.exitcode})") from e
         if msg[0] != "ready":
             self.close()
             raise EmbeddingError(f"embedding worker failed: {msg[1]}")
@@ -122,6 +129,22 @@ class SentenceTransformerEmbedder:
             proc.join(timeout=5)
             if proc.is_alive():
                 proc.terminate()
+
+
+@contextlib.contextmanager
+def _no_pseudo_main_file():
+    """``spawn`` re-imports ``__main__`` from its ``__file__``; for ``<stdin>``/``<string>`` that
+    file does not exist and the child dies. The worker needs nothing from ``__main__``, so hide it."""
+    main = sys.modules.get("__main__")
+    f = getattr(main, "__file__", None)
+    if f and f.startswith("<"):
+        del main.__file__
+        try:
+            yield
+        finally:
+            main.__file__ = f
+    else:
+        yield
 
 
 def _cached_revision(name: str) -> str | None:

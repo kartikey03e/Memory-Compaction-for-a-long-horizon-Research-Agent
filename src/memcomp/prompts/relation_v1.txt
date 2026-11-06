@@ -1,0 +1,14 @@
+You compare claims from a long research project's memory.
+
+You get one NEW claim and several OLDER claims, each with its type and the date it was first stated.
+For EACH older claim, decide how the NEW claim relates to it:
+- "same": says the same thing (paraphrase or duplicate), including the same values.
+- "update": NEW replaces OLDER — the same quantity, setting, choice or decision now has a different value or outcome (e.g. "dropout is now 0.1" vs "dropout is 0.5").
+- "contradiction": NEW and OLDER conflict, but nothing indicates that one replaces the other (e.g. two different reported results for the same experiment).
+- "supports": NEW is evidence or a result that supports OLDER.
+- "depends_on": NEW only makes sense given OLDER (e.g. a result obtained with a setup described in OLDER).
+- "unrelated": none of the above.
+
+Rules: use only the text given. Different numbers for the same quantity are never "same". Prefer "contradiction" over "update" when it is unclear whether the newer claim replaces the older one.
+
+Return JSON: {"judgments": [{"candidate": <number of the older claim>, "relation": <label>, "confidence": <0.0-1.0>}, ...]} with exactly one entry per older claim.

@@ -10,8 +10,8 @@ from memcomp.extraction import ExtractionOutcome, LocatedQuote, PreparedMemory
 from memcomp.methods import REGISTRY, MethodContext, get_method
 from memcomp.schemas import EvidenceMatch, MemoryType, Origin, Validity, VersionStatus
 
-ALL = ["uncompacted", "full_history", "truncation", "naive_summary", "M-I", "M-II", "M-III"]
-BUDGETED = ["truncation", "naive_summary", "M-I", "M-II", "M-III"]
+ALL = ["uncompacted", "full_history", "truncation", "naive_summary", "M-I", "M-II", "M-III", "M-IV"]
+BUDGETED = ["truncation", "naive_summary", "M-I", "M-II", "M-III", "M-IV"]
 
 # (session, user text, [(type, content, asserted_validity)])
 CORPUS = [
@@ -66,7 +66,7 @@ def build(mctx, name, scope, B=None, **params):
     return m, m.build(scope, B)
 
 
-def test_registry_has_p2_methods():
+def test_registry_has_all_methods():
     assert set(ALL) == set(REGISTRY)
 
 

@@ -23,7 +23,7 @@ from memcomp.embeddings import Embedder
 from memcomp.llm import LLMClient
 from memcomp.logging_setup import get_logger
 from memcomp.repository import Projector, Repository, VersionSnapshot
-from memcomp.schemas import MemoryRecord, MemoryType, NewMember, Validity, VersionRecord
+from memcomp.schemas import MemoryRecord, MemoryType, NewLink, NewMember, Validity, VersionRecord
 from memcomp.tokenizer import QwenTokenizer
 from memcomp.vector_index import FaissIndexStore
 
@@ -157,6 +157,7 @@ class BuildPlan:
     members: list[NewMember] = field(default_factory=list)
     episode_ids: list[str] = field(default_factory=list)
     summary_ids: list[str] = field(default_factory=list)
+    links: list[NewLink] = field(default_factory=list)  # version-scoped edges decided by the method
     decisions: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -230,6 +231,8 @@ class MemoryMethod(ABC):
             repo.add_version_episodes(v.version_id, plan.episode_ids)
         if plan.summary_ids:
             repo.add_version_summaries(v.version_id, plan.summary_ids)
+        if plan.links:
+            repo.add_version_links(v.version_id, plan.links)
         if plan.decisions:
             repo.record_decisions(v.version_id, plan.decisions)
         projectors = list(self.ctx.projectors)
@@ -248,7 +251,8 @@ class MemoryMethod(ABC):
 
     # -- helpers for claim-based methods ---------------------------------------
     def scope_memories(self, scope_id: str) -> list[MemoryRecord]:
-        return self.ctx.repo.list_memories(scope_id=scope_id)
+        """The shared input pool: extracted memories only (never another method's consolidations)."""
+        return self.ctx.repo.list_memories(scope_id=scope_id, created_by="extraction")
 
     def unit_cost(self, text: str) -> int:
         return self.ctx.tok.count(text)

@@ -48,7 +48,7 @@ class RecencyContextProvider:
         self.repo, self.tok = repo, tok
 
     def build(self, scope_id: str, query: str, budget_r: int) -> RetrievedContext:
-        mems = sorted(self.repo.list_memories(scope_id=scope_id), key=lambda m: (m.created_at, m.memory_id), reverse=True)
+        mems = sorted(self.repo.list_memories(scope_id=scope_id, created_by="extraction"), key=lambda m: (m.created_at, m.memory_id), reverse=True)
         order = {"m:" + m.memory_id: (m.created_at, m.memory_id) for m in mems}
         ranked = [("m:" + m.memory_id, render_member_for_storage(
             memory_id=m.memory_id, type=m.type.value, validity=default_validity(m.type, m.asserted_validity).value,

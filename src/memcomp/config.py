@@ -86,7 +86,7 @@ class Settings(BaseSettings):
 
     # Memory method used by the agent at session end
     memory_method: Literal["uncompacted", "full_history", "truncation", "naive_summary",
-                           "M-I", "M-II", "M-III"] = "uncompacted"
+                           "M-I", "M-II", "M-III", "M-IV"] = "uncompacted"
 
     # Budgets: B (storage) and R (retrieval) are deliberately separate settings.
     storage_budget_b: int = Field(4096, gt=0)

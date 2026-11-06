@@ -262,6 +262,31 @@ class SummarySource(Base):
     )
 
 
+class RelationJudgment(Base):
+    """Write-once audit record of one LLM relation classification between two raw memories.
+
+    ``new_memory_id`` was first stated after (or with) ``old_memory_id``. The label is the
+    LLM's raw output; deterministic rules decide what it means for storage (see m4_rules).
+    Reused across builds and budget sweeps (keyed by pair + prompt + model).
+    """
+
+    __tablename__ = "relation_judgments"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scope_id: Mapped[str] = mapped_column(String(64))
+    new_memory_id: Mapped[str] = mapped_column(fk("memories.memory_id"))
+    old_memory_id: Mapped[str] = mapped_column(fk("memories.memory_id"))
+    label: Mapped[str] = mapped_column(String(16))
+    confidence: Mapped[float] = mapped_column(Float)
+    cosine: Mapped[float | None] = mapped_column(Float)
+    prompt_version: Mapped[str] = mapped_column(String(64))
+    llm_model: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    __table_args__ = (
+        Index("ix_judgments_pair", "new_memory_id", "old_memory_id", "prompt_version"),
+        Index("ix_judgments_scope", "scope_id"),
+    )
+
+
 class VersionSummary(Base):
     __tablename__ = "version_summaries"
     version_id: Mapped[str] = mapped_column(fk("memory_versions.version_id"), primary_key=True)
@@ -289,6 +314,7 @@ WRITE_ONCE_TABLES = (
     "compaction_decisions",
     "summaries",
     "summary_sources",
+    "relation_judgments",
 )
 # Tables whose rows may be updated (status/ended_at/storage_tokens while building) but never deleted.
 NO_DELETE_TABLES = ("sessions", "memory_versions", "version_members", "experiments",

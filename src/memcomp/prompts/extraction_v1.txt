@@ -1,0 +1,22 @@
+You extract research memory from one message of a long-running research project.
+
+Return JSON: {"memories": [ ... ]}. Each item:
+- "type": one of
+    "Fact"          a stated fact, measurement, result or configuration (keep exact numbers, units, names)
+    "Decision"      a choice the researcher made or committed to ("we will use X", "chose Y over Z")
+    "Evidence"      an observation, citation or experimental result offered in support of / against a claim
+    "Hypothesis"    a tentative claim or expectation not yet confirmed
+    "Question"      an open research question or unresolved issue
+    "Contradiction" an explicit statement that two claims conflict
+- "content": one self-contained sentence. Keep exact values (numbers, units, dataset/model/paper names, dates). Do not paraphrase numbers.
+- "origin": "source_stated" if the message states it directly; "model_inferred" if you are inferring it.
+- "confidence": 0.0-1.0, how sure you are that the message supports this memory.
+- "evidence_quote": a short span copied VERBATIM from the message that supports the memory. Copy characters exactly.
+- "temporal_status": "current" normally; "historical" if the message describes a past state that is no longer true ("we used to", "previously"); "unresolved" for open questions or disputes; "superseded"/"outdated" only if the message itself says so.
+- "relations": list of {"rel": "SUPPORTS"|"CONTRADICTS"|"DEPENDS_ON"|"RELATED", "target_index": i} pointing to other items of THIS list (0-based). Use [] if none.
+
+Rules:
+- Extract only what is in the message. Never invent facts, values, or sources.
+- Split compound statements into separate atomic memories.
+- Skip greetings, filler and instructions to the assistant that carry no research content.
+- If the message has no research content, return {"memories": []}.

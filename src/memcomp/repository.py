@@ -9,8 +9,8 @@ from __future__ import annotations
 import hashlib
 import uuid
 from collections import defaultdict
-from dataclasses import dataclass
-from typing import Any, Iterable, Protocol, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any, Callable, Iterable, Protocol, Sequence
 
 from sqlalchemy import func, select
 
@@ -31,6 +31,7 @@ from memcomp.schemas import (
     Role,
     SessionRecord,
     SourceRecord,
+    SummaryRecord,
     VersionRecord,
     VersionStatus,
 )
@@ -71,10 +72,32 @@ class SnapshotMember:
 
 
 @dataclass(frozen=True)
+class SnapshotEpisode:
+    episode: EpisodeRecord
+    storage_tokens: int
+
+
+@dataclass(frozen=True)
+class SnapshotSummary:
+    summary: SummaryRecord
+    storage_tokens: int
+
+
+@dataclass(frozen=True)
 class VersionSnapshot:
+    """Everything a version retains. Unit keys: ``m:<memory_id>``, ``s:<summary_id>``, ``e:<episode_id>``."""
+
     version: VersionRecord
     members: tuple[SnapshotMember, ...]
     links: tuple[LinkRecord, ...]  # only links whose both ends are members
+    summaries: tuple[SnapshotSummary, ...] = ()
+    episodes: tuple[SnapshotEpisode, ...] = ()
+    texts: dict[str, str] = field(default_factory=dict)  # rendered retained text per unit
+
+
+# A renderer turns a snapshot into the exact retained text of each unit. Its token
+# count is the unit's storage cost; the same text is what retrieval may show the LLM.
+Renderer = Callable[[VersionSnapshot], dict[str, str]]
 
 
 class Projector(Protocol):
@@ -311,6 +334,73 @@ class Repository:
                 s.add(M.CompactionDecision(version_id=version_id, **d))
             return len(decisions)
 
+    def add_version_episodes(self, version_id: str, episode_ids: Sequence[str]) -> int:
+        with self.db.session() as s:
+            v = self._building(s, version_id)
+            rows = s.scalars(select(M.Episode).where(M.Episode.episode_id.in_(episode_ids))).all()
+            if len(rows) != len(set(episode_ids)) or any(r.scope_id != v.scope_id for r in rows):
+                raise VersionStateError("unknown or out-of-scope episodes")
+            for eid in episode_ids:
+                s.add(M.VersionEpisode(version_id=version_id, episode_id=eid, storage_tokens=0))
+            return len(episode_ids)
+
+    def add_version_summaries(self, version_id: str, summary_ids: Sequence[str]) -> int:
+        with self.db.session() as s:
+            v = self._building(s, version_id)
+            rows = s.scalars(select(M.Summary).where(M.Summary.summary_id.in_(summary_ids))).all()
+            if len(rows) != len(set(summary_ids)) or any(r.scope_id != v.scope_id for r in rows):
+                raise VersionStateError("unknown or out-of-scope summaries")
+            for sid in summary_ids:
+                s.add(M.VersionSummary(version_id=version_id, summary_id=sid, storage_tokens=0))
+            return len(summary_ids)
+
+    # ------------------------------------------------------------------ summaries
+    def find_summary(self, cache_key: str) -> SummaryRecord | None:
+        """Reuse an identical summary (same inputs, prompt, model and target length)."""
+        with self.db.session() as s:
+            row = s.scalars(select(M.Summary).where(M.Summary.cache_key == cache_key)
+                            .order_by(M.Summary.created_at).limit(1)).first()
+            return SummaryRecord.model_validate(row) if row else None
+
+    def save_summary(self, *, scope_id: str, kind: str, level: int, content: str, target_tokens: int,
+                     truncated: bool, prompt_version: str, llm_model: str, cache_key: str,
+                     sources: Sequence[tuple[str, str]], session_id: str | None = None,
+                     meta: dict[str, Any] | None = None) -> SummaryRecord:
+        """Persist a write-once summary with its provenance.
+
+        ``sources``: ``("episode"|"memory"|"summary", id)`` pairs it was generated from.
+        """
+        col = {"episode": "episode_id", "memory": "memory_id", "summary": "child_summary_id"}
+        with self.db.session() as s:
+            row = M.Summary(summary_id=new_id("sum"), scope_id=scope_id, kind=kind, level=level,
+                            session_id=session_id, content=content, token_count=self.tok.count(content),
+                            target_tokens=target_tokens, truncated=truncated, prompt_version=prompt_version,
+                            llm_model=llm_model, cache_key=cache_key, meta=meta)
+            s.add(row)
+            s.flush()
+            for kind_, ref in sources:
+                s.add(M.SummarySource(summary_id=row.summary_id, **{col[kind_]: ref}))
+            return SummaryRecord.model_validate(row)
+
+    def summary_sources(self, summary_id: str) -> list[tuple[str, str]]:
+        with self.db.session() as s:
+            q = select(M.SummarySource).where(M.SummarySource.summary_id == summary_id).order_by(M.SummarySource.id)
+            out = []
+            for r in s.scalars(q):
+                if r.episode_id:
+                    out.append(("episode", r.episode_id))
+                elif r.memory_id:
+                    out.append(("memory", r.memory_id))
+                else:
+                    out.append(("summary", r.child_summary_id))
+            return out
+
+    def list_decisions(self, version_id: str) -> list[dict[str, Any]]:
+        with self.db.session() as s:
+            q = select(M.CompactionDecision).where(M.CompactionDecision.version_id == version_id).order_by(M.CompactionDecision.id)
+            return [{"memory_id": r.memory_id, "action": r.action, "reason": r.reason, "score": r.score,
+                     "details": r.details} for r in s.scalars(q)]
+
     def list_members(self, version_id: str) -> list[MemberRecord]:
         with self.db.session() as s:
             q = select(M.VersionMember).where(M.VersionMember.version_id == version_id).order_by(M.VersionMember.memory_id)
@@ -320,21 +410,35 @@ class Repository:
         """Full, self-contained view of a version (used for token accounting and projection)."""
         version = self.get_version(version_id)
         members = self.list_members(version_id)
-        mems = {m.memory_id: m for m in self.get_memories([m.memory_id for m in members])}
+        mems = {m.memory_id: m for m in self.get_memories([m.memory_id for m in members])} if members else {}
         links = self.list_links(mems.keys(), version_id)
+        with self.db.session() as s:
+            eps = s.execute(select(M.Episode, M.VersionEpisode.storage_tokens)
+                            .join(M.VersionEpisode, M.VersionEpisode.episode_id == M.Episode.episode_id)
+                            .where(M.VersionEpisode.version_id == version_id)
+                            .order_by(M.Episode.created_at, M.Episode.turn_idx)).all()
+            sums = s.execute(select(M.Summary, M.VersionSummary.storage_tokens)
+                             .join(M.VersionSummary, M.VersionSummary.summary_id == M.Summary.summary_id)
+                             .where(M.VersionSummary.version_id == version_id)
+                             .order_by(M.Summary.level.desc(), M.Summary.created_at)).all()
+            episodes = tuple(SnapshotEpisode(EpisodeRecord.model_validate(e), n) for e, n in eps)
+            summaries = tuple(SnapshotSummary(SummaryRecord.model_validate(x), n) for x, n in sums)
         return VersionSnapshot(
             version=version,
             members=tuple(SnapshotMember(mems[m.memory_id], m.validity.value, m.importance, m.storage_tokens)
                           for m in members),
-            links=tuple(links))
+            links=tuple(links), summaries=summaries, episodes=episodes)
 
     def storage_text(self, snap: VersionSnapshot) -> dict[str, str]:
-        """Canonical retained text per member (content + provenance + owned links)."""
+        """Canonical (full-structure) renderer: content + type/validity/origin + provenance + owned links.
+
+        Used by ``uncompacted`` versions; memory methods supply their own renderers.
+        """
         out_links: dict[str, list[tuple[str, str]]] = defaultdict(list)
         for l in snap.links:
             out_links[l.src_id].append((l.rel.value, l.dst_id))
         return {
-            m.memory.memory_id: render_member_for_storage(
+            "m:" + m.memory.memory_id: render_member_for_storage(
                 memory_id=m.memory.memory_id, type=m.memory.type.value, validity=m.validity,
                 origin=m.memory.origin.value, content=m.memory.content,
                 evidence_refs=sorted({e.episode_id for e in m.memory.evidence}),
@@ -342,26 +446,43 @@ class Repository:
             for m in snap.members
         }
 
-    def finalize_version(self, version_id: str, projectors: Sequence[Projector] = ()) -> VersionRecord:
+    def render_snapshot(self, version_id: str, renderer: Renderer | None = None) -> VersionSnapshot:
+        """Snapshot with ``texts`` filled by ``renderer`` (default: canonical full structure)."""
+        snap = self.snapshot(version_id)
+        texts = (renderer or self.storage_text)(snap)
+        expected = ({"m:" + m.memory.memory_id for m in snap.members}
+                    | {"s:" + x.summary.summary_id for x in snap.summaries}
+                    | {"e:" + e.episode.episode_id for e in snap.episodes})
+        if set(texts) != expected:  # every retained unit must be rendered (and charged)
+            raise VersionStateError(f"renderer covered {len(texts)} units, version has {len(expected)}")
+        return replace(snap, texts=texts)
+
+    def finalize_version(self, version_id: str, projectors: Sequence[Projector] = (),
+                         renderer: Renderer | None = None) -> VersionRecord:
         """Seal a version: count storage tokens, enforce B, project + verify derived stores.
 
-        Becomes READY only if every step succeeds; otherwise FAILED (never activatable).
+        Storage cost of each unit = Qwen tokens of its rendered text; the version's
+        ``stored_tokens`` is their sum. Becomes READY only if every step succeeds;
+        otherwise FAILED (never activatable).
         """
         snap = self.snapshot(version_id)
         if snap.version.status != VersionStatus.BUILDING:
             raise VersionStateError(f"version {version_id} is {snap.version.status}")
+        total = 0
         try:
-            texts = self.storage_text(snap)
-            per_member = {mid: self.tok.count(t) for mid, t in texts.items()}
-            total = sum(per_member.values())
+            snap = self.render_snapshot(version_id, renderer)
+            counts = {k: self.tok.count(t) for k, t in snap.texts.items()}
+            total = sum(counts.values())
             with self.db.session() as s:
-                for mid, n in per_member.items():
-                    s.get(M.VersionMember, (version_id, mid)).storage_tokens = n
+                for key, n in counts.items():
+                    kind, ref = key.split(":", 1)
+                    model = {"m": M.VersionMember, "s": M.VersionSummary, "e": M.VersionEpisode}[kind]
+                    s.get(model, (version_id, ref)).storage_tokens = n
                 s.get(M.MemoryVersion, version_id).stored_tokens = total
             b = snap.version.storage_budget_b
             if b is not None and total > b:
                 raise BudgetExceededError(f"stored {total} tokens > B={b}")
-            snap = self.snapshot(version_id)
+            snap = self.render_snapshot(version_id, renderer)
             for p in projectors:
                 p.project(snap)
                 p.verify(snap)

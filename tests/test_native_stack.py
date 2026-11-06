@@ -1,0 +1,44 @@
+"""Regression: torch (embeddings) and faiss must never share a process.
+
+Both ship their own libomp; together they abort with "OMP: Error #15". Runs in a
+subprocess because the failure mode is a hard abort. Uses the real MiniLM model
+from the local HF cache (no network, no LLM).
+"""
+import importlib.util
+import subprocess
+import sys
+
+import pytest
+
+SCRIPT = """
+import sys
+import faiss, numpy as np
+import memcomp.vector_index
+from memcomp.embeddings import SentenceTransformerEmbedder
+e = SentenceTransformerEmbedder("sentence-transformers/all-MiniLM-L6-v2")
+v = e.embed([f"dropout is 0.{i}" for i in range(200)])
+ix = faiss.IndexFlatIP(e.dim); ix.add(v)
+faiss.omp_set_num_threads(4)                 # forces faiss's OpenMP runtime to initialise
+D, I = ix.search(v, 5)                        # nq=200: BLAS + OpenMP code paths
+v2 = e.embed(["optimizer is AdamW"])          # torch keeps working in its own process
+assert "torch" not in sys.modules, "torch leaked into the FAISS process"
+assert (I[:, 0] == np.arange(200)).all()
+assert abs(float(np.linalg.norm(v2[0])) - 1.0) < 1e-5
+print("OK", ix.ntotal)
+e.close()
+"""
+
+
+def test_faiss_and_embedder_coexist_without_omp_abort():
+    # find_spec, not importorskip: importing sentence_transformers here would load torch into
+    # this (faiss-using) pytest process — exactly the clash this test guards against.
+    if importlib.util.find_spec("sentence_transformers") is None:
+        pytest.skip("sentence-transformers not installed")
+    r = subprocess.run([sys.executable, "-c", SCRIPT], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert "OK 200" in r.stdout
+
+
+def test_torch_never_loaded_in_test_process():
+    """Runs after the method tests (file order): nothing in-process may have pulled in torch."""
+    assert "torch" not in sys.modules

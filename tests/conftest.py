@@ -134,3 +134,35 @@ class FakeLLM:
 @pytest.fixture
 def fake_llm():
     return FakeLLM()
+
+
+class FakeEmbedder:
+    """Deterministic hashed bag-of-words embedder (unit tests only; not semantic)."""
+
+    name = "fake-bow"
+    revision = "test"
+    dim = 256
+
+    def __init__(self):
+        self.calls = 0
+
+    def embed(self, texts):
+        import re
+        import zlib
+
+        import numpy as np
+
+        self.calls += 1
+        out = np.zeros((len(texts), self.dim), dtype=np.float32)
+        for i, t in enumerate(texts):
+            for w in re.findall(r"\w+", t.lower()):
+                out[i, zlib.crc32(w.encode()) % self.dim] += 1.0
+            n = np.linalg.norm(out[i])
+            if n:
+                out[i] /= n
+        return out
+
+
+@pytest.fixture
+def fake_embedder():
+    return FakeEmbedder()

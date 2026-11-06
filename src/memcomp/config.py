@@ -27,6 +27,10 @@ RESEARCH_FIELDS = (
     "llm_max_output_tokens",
     "tokenizer_name",
     "tokenizer_revision",
+    "embedding_model",
+    "embedding_revision",
+    "embedding_device",
+    "memory_method",
     "storage_budget_b",
     "retrieval_budget_r",
     "session_window_turns",
@@ -75,6 +79,15 @@ class Settings(BaseSettings):
     tokenizer_name: str = "Qwen/Qwen2.5-7B-Instruct"
     tokenizer_revision: str | None = None
 
+    # Embeddings (M-I..M-III retrieval)
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_revision: str | None = None
+    embedding_device: Literal["cpu", "mps"] = "cpu"  # cpu = deterministic
+
+    # Memory method used by the agent at session end
+    memory_method: Literal["uncompacted", "full_history", "truncation", "naive_summary",
+                           "M-I", "M-II", "M-III"] = "uncompacted"
+
     # Budgets: B (storage) and R (retrieval) are deliberately separate settings.
     storage_budget_b: int = Field(4096, gt=0)
     retrieval_budget_r: int = Field(2048, gt=0)
@@ -93,6 +106,8 @@ class Settings(BaseSettings):
             )
         if not self.tokenizer_revision:
             self.tokenizer_revision = None
+        if not self.embedding_revision:
+            self.embedding_revision = None
         return self
 
     @property

@@ -11,5 +11,7 @@ huggingface_hub>=0.26
 networkx>=3.4
 neo4j>=5.26
 pytest>=8.3
-# Deferred to later phases (not installed yet): faiss-cpu, sentence-transformers (P2/P4),
-# numpy/pandas/matplotlib (P5/P6), fastapi/uvicorn (P7).
+faiss-cpu>=1.9
+sentence-transformers>=3.3
+numpy>=2.0
+# Deferred to later phases (not installed yet): pandas/matplotlib (P5/P6), fastapi/uvicorn (P7).

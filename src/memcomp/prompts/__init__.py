@@ -32,4 +32,4 @@ def load_prompt(name: str, version: str = "v1") -> Prompt:
 
 
 EXTRACTION = ("extraction", "v1")
-ANSWER = ("answer", "v1")
+ANSWER = ("answer", "v2")

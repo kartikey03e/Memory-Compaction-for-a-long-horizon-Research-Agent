@@ -1,13 +1,15 @@
-"""Multi-session research agent (P1).
+"""Multi-session research agent.
 
 Per user turn: record episode (immutable) -> extract + persist memories with
-provenance -> build context within retrieval budget R -> grounded answer from
-Qwen -> record assistant episode. At session end, an *uncompacted* memory version
-is sealed, projected to the graph store and activated.
+provenance -> retrieve context within retrieval budget R from the scope's active
+memory version -> grounded answer from Qwen -> record assistant episode.
 
-Context selection here is a deliberately simple, pluggable placeholder
-(``RecencyContextProvider``). The memory methods M-I..M-IV arrive in P2/P3 as
-other ``ContextProvider`` / version builders.
+At session end a new memory version is built with the configured memory method
+(``MEMORY_METHOD``) under storage budget B, sealed, projected and activated.
+
+Note: memories extracted in the current session become retrievable once a version
+containing them is built (at session end); within a session, the recent dialogue
+window carries them.
 """
 from __future__ import annotations
 
@@ -15,23 +17,20 @@ from dataclasses import dataclass, field
 from typing import Protocol, Sequence
 
 from memcomp.config import Settings, get_settings
+from memcomp.embeddings import Embedder
 from memcomp.extraction import MemoryExtractor
 from memcomp.llm import LLMClient, LLMError
 from memcomp.logging_setup import get_logger
-from memcomp.prompts import ANSWER, EXTRACTION, load_prompt
+from memcomp.methods import MemoryMethod, MethodContext, RetrievedContext, default_validity, get_method, pack_context
+from memcomp.prompts import ANSWER, load_prompt
 from memcomp.repository import Projector, Repository
-from memcomp.schemas import MemoryType, NewMember, Role, SessionRecord, Validity, VersionRecord
+from memcomp.schemas import Role, SessionRecord, VersionRecord
 from memcomp.tokenizer import QwenTokenizer, render_member_for_storage
 
 log = get_logger("agent")
 
-
-@dataclass
-class RetrievedContext:
-    text: str
-    memory_ids: list[str]
-    tokens: int
-    provider: str
+__all__ = ["ResearchAgent", "AgentTurn", "RetrievedContext", "RecencyContextProvider",
+           "ActiveVersionContextProvider", "default_validity"]
 
 
 class ContextProvider(Protocol):
@@ -40,55 +39,42 @@ class ContextProvider(Protocol):
     def build(self, scope_id: str, query: str, budget_r: int) -> RetrievedContext: ...
 
 
-def default_validity(type_: MemoryType, asserted: Validity | None) -> Validity:
-    """Deterministic validity for an uncompacted snapshot (no LLM involvement)."""
-    v = asserted or Validity.CURRENT
-    if v == Validity.CURRENT and type_ in (MemoryType.QUESTION, MemoryType.CONTRADICTION):
-        return Validity.UNRESOLVED
-    return v
-
-
 class RecencyContextProvider:
-    """Placeholder retrieval: newest memories of the scope first, until R tokens are used.
+    """Fallback before any version exists: newest extracted memories first, within R."""
 
-    If the scope has an active version, only its members (with their version
-    validity) are eligible; otherwise all extracted memories are.
-    """
-
-    name = "recency_placeholder"
+    name = "recency_fallback"
 
     def __init__(self, repo: Repository, tok: QwenTokenizer):
         self.repo, self.tok = repo, tok
 
     def build(self, scope_id: str, query: str, budget_r: int) -> RetrievedContext:
-        active = self.repo.active_version(scope_id)
-        if active:
-            members = {m.memory_id: m.validity for m in self.repo.list_members(active.version_id)}
-            mems = self.repo.get_memories(list(members))
-            new_since = [m for m in self.repo.list_memories(scope_id=scope_id)
-                         if m.memory_id not in members and m.created_at > active.created_at]
-            validity = {**members, **{m.memory_id: default_validity(m.type, m.asserted_validity) for m in new_since}}
-            mems = mems + new_since
-        else:
-            mems = self.repo.list_memories(scope_id=scope_id)
-            validity = {m.memory_id: default_validity(m.type, m.asserted_validity) for m in mems}
-        mems.sort(key=lambda m: (m.created_at, m.memory_id), reverse=True)
-        lines: list[str] = []
-        ids: list[str] = []
-        used = 0
-        for m in mems:
-            line = render_member_for_storage(memory_id=m.memory_id, type=m.type.value,
-                                             validity=validity[m.memory_id].value, origin=m.origin.value,
-                                             content=m.content)
-            n = self.tok.count(line + "\n")
-            if used + n > budget_r:
-                break
-            lines.append(line)
-            ids.append(m.memory_id)
-            used += n
-        lines.reverse()  # chronological order for the model
-        text = "\n".join(lines)
-        return RetrievedContext(text, ids[::-1], self.tok.count(text), self.name)
+        mems = sorted(self.repo.list_memories(scope_id=scope_id), key=lambda m: (m.created_at, m.memory_id), reverse=True)
+        order = {"m:" + m.memory_id: (m.created_at, m.memory_id) for m in mems}
+        ranked = [("m:" + m.memory_id, render_member_for_storage(
+            memory_id=m.memory_id, type=m.type.value, validity=default_validity(m.type, m.asserted_validity).value,
+            origin=m.origin.value, content=m.content)) for m in mems]
+        return pack_context(self.tok, ranked, budget_r, provider=self.name, sort_key=order.__getitem__)
+
+
+class ActiveVersionContextProvider:
+    """Retrieve with the method that built the scope's active version."""
+
+    name = "active_version"
+
+    def __init__(self, mctx: MethodContext, fallback: ContextProvider):
+        self.mctx, self.fallback = mctx, fallback
+        self._methods: dict[str, MemoryMethod] = {}
+
+    def method(self, name: str) -> MemoryMethod:
+        if name not in self._methods:
+            self._methods[name] = get_method(name, self.mctx)
+        return self._methods[name]
+
+    def build(self, scope_id: str, query: str, budget_r: int) -> RetrievedContext:
+        v = self.mctx.repo.active_version(scope_id)
+        if v is None:
+            return self.fallback.build(scope_id, query, budget_r)
+        return self.method(v.strategy).retrieve(v.version_id, query, budget_r)
 
 
 @dataclass
@@ -103,25 +89,38 @@ class AgentTurn:
     prompt_tokens: int | None = None
 
 
+def answer_messages(prompt_text: str, context: RetrievedContext, question: str,
+                    history: Sequence[tuple[str, str]] = ()) -> list[dict[str, str]]:
+    """Chat messages for a grounded answer (shared by the agent and, later, evaluation)."""
+    msgs = [{"role": "system", "content": f"{prompt_text}\n\nMEMORY:\n{context.text or '(empty)'}"}]
+    msgs += [{"role": r, "content": c} for r, c in history]
+    msgs.append({"role": "user", "content": question})
+    return msgs
+
+
 class ResearchAgent:
     def __init__(self, repo: Repository, llm: LLMClient, tok: QwenTokenizer,
                  context_provider: ContextProvider | None = None, projectors: Sequence[Projector] = (),
-                 settings: Settings | None = None):
+                 settings: Settings | None = None, memory_method: str | None = None,
+                 embedder: Embedder | None = None):
         self.repo, self.llm, self.tok = repo, llm, tok
         self.s = settings or get_settings()
         self.extractor = MemoryExtractor(llm)
         self.answer_prompt = load_prompt(*ANSWER)
-        self.ctx = context_provider or RecencyContextProvider(repo, tok)
-        self.projectors = list(projectors)
+        self.mctx = MethodContext(repo=repo, tok=tok, settings=self.s, llm=llm, embedder=embedder,
+                                  projectors=tuple(projectors))
+        self.method_name = memory_method or self.s.memory_method
+        self.ctx = context_provider or ActiveVersionContextProvider(self.mctx, RecencyContextProvider(repo, tok))
 
     # ------------------------------------------------------------------ sessions
     def start_session(self, scope_id: str | None = None, title: str | None = None) -> SessionRecord:
         return self.repo.create_session(scope_id or self.s.default_scope, title,
-                                        meta={"config_hash": self.s.config_hash(), "llm_model": self.llm.model})
+                                        meta={"config_hash": self.s.config_hash(), "llm_model": self.llm.model,
+                                              "memory_method": self.method_name})
 
-    def end_session(self, session_id: str, *, snapshot: bool = True) -> VersionRecord | None:
+    def end_session(self, session_id: str, *, build: bool = True) -> VersionRecord | None:
         sess = self.repo.end_session(session_id)
-        return self.snapshot_version(sess.scope_id) if snapshot else None
+        return self.build_version(sess.scope_id) if build else None
 
     # ------------------------------------------------------------------ turns
     def _extract(self, episode_id: str) -> tuple[list[str], list[str]]:
@@ -145,10 +144,8 @@ class ResearchAgent:
         ctx = self.ctx.build(sess.scope_id, text, self.s.retrieval_budget_r)
         window = [e for e in prior if e.role in (Role.USER, Role.ASSISTANT)]
         window = window[-self.s.session_window_turns:] if self.s.session_window_turns else []
-        messages = [{"role": "system", "content": f"{self.answer_prompt.text}\n\nMEMORY:\n{ctx.text or '(empty)'}"}]
-        messages += [{"role": e.role.value, "content": e.content} for e in window]
-        messages.append({"role": "user", "content": text})
-        resp = self.llm.chat(messages)
+        resp = self.llm.chat(answer_messages(self.answer_prompt.text, ctx, text,
+                                             [(e.role.value, e.content) for e in window]))
 
         asst_ep = self.repo.record_episode(session_id, Role.ASSISTANT, resp.text)
         if self.s.extract_from_assistant:
@@ -167,18 +164,12 @@ class ResearchAgent:
         return src.source_id, ids
 
     # ------------------------------------------------------------------ versions
-    def snapshot_version(self, scope_id: str) -> VersionRecord:
-        """Seal all scope memories into an *uncompacted* version and activate it."""
-        mems = self.repo.list_memories(scope_id=scope_id)
+    def build_version(self, scope_id: str, method: str | None = None, budget_b: int | None = None) -> VersionRecord:
+        """Build a version with ``method`` (default ``MEMORY_METHOD``) under B and activate it."""
+        name = method or self.method_name
         parent = self.repo.active_version(scope_id)
-        cfg = {**self.s.research_config(), "strategy": "uncompacted"}
-        v = self.repo.create_version(
-            scope_id=scope_id, strategy="uncompacted", config=cfg, config_hash=self.s.config_hash({"strategy": "uncompacted"}),
-            storage_budget_b=None, parent_version_id=parent.version_id if parent else None,
-            llm_model=self.llm.model, llm_digest=self.llm.model_digest(),
-            prompt_versions={"extraction": load_prompt(*EXTRACTION).id, "answer": self.answer_prompt.id})
-        self.repo.add_members(v.version_id, [NewMember(memory_id=m.memory_id,
-                                                       validity=default_validity(m.type, m.asserted_validity))
-                                             for m in mems])
-        self.repo.finalize_version(v.version_id, self.projectors)
-        return self.repo.activate(v.version_id, reason="session end snapshot")
+        m = self.ctx.method(name) if isinstance(self.ctx, ActiveVersionContextProvider) else get_method(name, self.mctx)
+        v = m.build(scope_id, budget_b or self.s.storage_budget_b, parent_version_id=parent.version_id if parent else None)
+        return self.repo.activate(v.version_id, reason=f"session end: {name}")
+
+    snapshot_version = build_version  # P1 name

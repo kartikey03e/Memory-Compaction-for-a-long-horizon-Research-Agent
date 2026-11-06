@@ -164,6 +164,6 @@ def test_storage_tokens_match_canonical_text(repo, tok):
                           ("Fact", "batch is 256", "batch 256", [])])
     v = repo.finalize_version(make_version(repo, "p", ids).version_id)
     snap = repo.snapshot(v.version_id)
-    texts = repo.storage_text(snap)
+    texts = repo.storage_text(snap)  # canonical renderer (keys "m:<id>")
     assert v.stored_tokens == sum(tok.count(t) for t in texts.values()) == sum(m.storage_tokens for m in snap.members)
-    assert "RELATED->" in texts[ids[0]] and ep.episode_id in texts[ids[0]]
+    assert "RELATED->" in texts["m:" + ids[0]] and ep.episode_id in texts["m:" + ids[0]]

@@ -1,0 +1,8 @@
+Summarize ONE session of a long research project.
+
+NEW MATERIAL is the session transcript (CURRENT SUMMARY is a partial summary of the same session when the transcript was too long to read at once). Requirements:
+- Keep exact values: numbers, units, hyperparameters, metrics, dataset/model/paper names, dates.
+- Keep decisions taken, results obtained, open questions, hypotheses, and contradictions raised.
+- If the session changes or replaces something, state the new value and what it replaced.
+- Do not invent anything. Drop filler.
+- At most {max_words} words. Output only the summary text.

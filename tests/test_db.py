@@ -17,11 +17,11 @@ def test_init_creates_schema_and_is_idempotent(db):
 
     assert db.backend == TEST_DB  # the suite really runs on the backend it claims
     assert EXPECTED <= set(table_names(db))
-    assert init_db(db) == "0001"  # second run is a no-op
+    assert init_db(db) == "0002"  # second run is a no-op
     q = ("SELECT count(*) FROM sqlite_master WHERE type='trigger'" if db.backend == "sqlite"
          else "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = DATABASE()")
     with db.engine.connect() as c:
-        assert c.execute(text(q)).scalar() == 22
+        assert c.execute(text(q)).scalar() == 32
 
 
 def test_only_connection_failures_trigger_fallback():

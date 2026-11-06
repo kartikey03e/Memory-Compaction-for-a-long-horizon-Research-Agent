@@ -1,0 +1,8 @@
+Write the top-level overview of a long research project from its session summaries.
+
+NEW MATERIAL contains session summaries in chronological order (CURRENT SUMMARY is a partial overview when there were too many to read at once). Requirements:
+- State the project's goal, the current setup and the most important current results with exact values.
+- List key decisions and the main open questions.
+- When later sessions changed earlier choices or results, report the current state and briefly note the change.
+- Do not invent anything.
+- At most {max_words} words. Output only the overview text.

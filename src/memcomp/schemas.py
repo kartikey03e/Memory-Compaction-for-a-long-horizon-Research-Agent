@@ -218,6 +218,22 @@ class MemberRecord(_Read):
     storage_tokens: int
 
 
+class SummaryRecord(_Read):
+    summary_id: str
+    scope_id: str
+    kind: str
+    level: int
+    session_id: str | None
+    content: str
+    token_count: int
+    target_tokens: int
+    truncated: bool
+    prompt_version: str
+    llm_model: str
+    cache_key: str
+    created_at: datetime
+
+
 class NewMember(BaseModel):
     """Input for adding a memory to a version under construction."""
 

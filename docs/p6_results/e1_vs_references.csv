@@ -1,0 +1,7 @@
+metric,method_a,method_b,budget_b,budget_r,n_instances,n_questions,mean_a,mean_b,diff,ci_low,ci_high,p,p_holm
+correct_det,M-IV,uncompacted,150,400,20,260,0.1962,0.4692,-0.2731,-0.3115,-0.2308,0.0001,
+correct_det,M-IV,full_history,150,400,20,260,0.1962,0.3308,-0.1346,-0.1692,-0.1,0.0001,
+correct_det,M-IV,uncompacted,400,400,20,260,0.4115,0.4692,-0.0577,-0.1038,-0.0077,0.033,
+correct_det,M-IV,full_history,400,400,20,260,0.4115,0.3308,0.0808,0.0231,0.1385,0.004,
+correct_det,M-IV,uncompacted,1000,400,20,260,0.9269,0.4692,0.4577,0.4154,0.4923,0.0001,
+correct_det,M-IV,full_history,1000,400,20,260,0.9269,0.3308,0.5962,0.5615,0.6269,0.0001,

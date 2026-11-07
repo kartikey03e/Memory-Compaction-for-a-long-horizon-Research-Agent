@@ -1,0 +1,25 @@
+subset,method,mean,ci_low,ci_high,n_instances,n_questions
+all 18,M-I,0.1667,0.0,0.3333,18,18
+all 18,M-II,0.1667,0.0,0.3333,18,18
+all 18,M-III,0.2778,0.0556,0.5,18,18
+all 18,M-IV,0.2222,0.0556,0.4444,18,18
+all 18,full_history,0.0,0.0,0.0,18,18
+all 18,naive_summary,0.1111,0.0,0.2778,18,18
+all 18,truncation,0.0,0.0,0.0,18,18
+all 18,uncompacted,0.1667,0.0,0.3333,18,18
+excl. single-session-assistant (15),M-I,0.2,0.0,0.4,15,15
+excl. single-session-assistant (15),M-II,0.2,0.0,0.4,15,15
+excl. single-session-assistant (15),M-III,0.2667,0.0667,0.4667,15,15
+excl. single-session-assistant (15),M-IV,0.2667,0.0667,0.5333,15,15
+excl. single-session-assistant (15),full_history,0.0,0.0,0.0,15,15
+excl. single-session-assistant (15),naive_summary,0.1333,0.0,0.3333,15,15
+excl. single-session-assistant (15),truncation,0.0,0.0,0.0,15,15
+excl. single-session-assistant (15),uncompacted,0.2,0.0667,0.4,15,15
+single-session-assistant (3),M-I,0.0,0.0,0.0,3,3
+single-session-assistant (3),M-II,0.0,0.0,0.0,3,3
+single-session-assistant (3),M-III,0.3333,0.0,1.0,3,3
+single-session-assistant (3),M-IV,0.0,0.0,0.0,3,3
+single-session-assistant (3),full_history,0.0,0.0,0.0,3,3
+single-session-assistant (3),naive_summary,0.0,0.0,0.0,3,3
+single-session-assistant (3),truncation,0.0,0.0,0.0,3,3
+single-session-assistant (3),uncompacted,0.0,0.0,0.0,3,3

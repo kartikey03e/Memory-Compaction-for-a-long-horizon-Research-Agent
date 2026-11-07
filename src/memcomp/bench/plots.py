@@ -34,6 +34,7 @@ def budget_curve(df: pd.DataFrame, metric: str, x: str, title: str, path: Path, 
         ax.fill_between(t[x], t["ci_low"], t["ci_high"], alpha=0.12, color=STYLE.get(m, {}).get("color"))
     ax.set_xscale("log")
     ax.set_xticks(xs, [str(v) for v in xs])
+    ax.set_xticks([], minor=True)
     ax.set_xlabel(x.replace("budget_b", "storage budget B (tokens)").replace("budget_r", "retrieval budget R (tokens)"))
     ax.set_ylabel(metric)
     ax.set_ylim(-0.02, 1.02)

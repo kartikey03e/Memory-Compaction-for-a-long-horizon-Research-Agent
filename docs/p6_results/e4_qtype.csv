@@ -1,0 +1,7 @@
+qtype,truncation,naive_summary,M-I,M-II,M-III,M-IV,uncompacted,full_history
+knowledge-update,0.0,0.6667,0.3333,0.3333,0.6667,0.3333,1.0,0.0
+multi-session,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+single-session-assistant,0.0,0.0,0.0,0.0,0.3333,0.0,0.0,0.0
+single-session-preference,0.0,0.0,0.3333,0.3333,0.3333,0.6667,0.0,0.0
+single-session-user,0.0,0.0,0.3333,0.3333,0.3333,0.3333,0.0,0.0
+temporal-reasoning,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0

@@ -1,0 +1,11 @@
+qtype,truncation,naive_summary,M-I,M-II,M-III,M-IV,uncompacted,full_history
+abstention,0.95,0.95,0.9,0.85,0.95,0.9,0.85,0.95
+contradiction,0.0,0.95,0.35,0.95,0.85,0.0,0.0,0.0
+current_value,0.0,1.0,1.0,0.975,1.0,0.2,0.45,0.0
+decision,0.7,0.85,0.85,1.0,1.0,0.9,0.95,0.7
+dependency,0.0,0.4,0.9,0.8,0.3,0.15,0.0,0.0
+exact_recall,0.425,0.95,1.0,1.0,0.875,0.775,0.5,0.425
+open_question,0.8,1.0,0.1,1.0,1.0,1.0,0.95,0.8
+previous_value,0.0,0.525,0.875,0.95,0.35,0.125,0.225,0.0
+resolved_question,1.0,1.0,0.95,0.8,1.0,0.05,1.0,1.0
+temporal,0.0,0.15,0.0,0.0,0.0,0.15,0.0,0.0

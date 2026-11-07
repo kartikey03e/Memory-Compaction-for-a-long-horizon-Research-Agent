@@ -4,7 +4,7 @@
   cluster), so instances are resampled with replacement and the per-instance mean
   difference (method A - method B on the SAME questions) is averaged. 95% percentile CI.
 * Two-sided bootstrap p-value: 2 * min(P(diff <= 0), P(diff >= 0)) under resampling,
-  floored at 1/n_boot.
+  floored at 1/n_boot and capped at 1 (identical arms give p = 1).
 * Holm-Bonferroni correction over a pre-specified family of comparisons.
 * Cohen's kappa for judge-vs-deterministic agreement.
 Reference methods that ignore B (budget_b == -1) are compared at every B.
@@ -59,7 +59,7 @@ def paired_cluster_bootstrap(df: pd.DataFrame, metric: str, a: str, b: str, budg
     p = 2 * min((boots <= 0).mean(), (boots >= 0).mean())
     return Comparison(metric, a, b, budget_b, budget_r, len(d), len(m), float(per["a"].mean()),
                       float(per["b"].mean()), float(d.mean()), float(np.percentile(boots, 2.5)),
-                      float(np.percentile(boots, 97.5)), max(float(p), 1.0 / n_boot))
+                      float(np.percentile(boots, 97.5)), min(1.0, max(float(p), 1.0 / n_boot)))
 
 
 def holm(pvals: list[float]) -> list[float]:

@@ -58,3 +58,12 @@ def test_mean_ci_and_plots(tmp_path):
     assert plots.budget_curve(df, "correct_det", "budget_b", "t", tmp_path / "a.png", {"budget_r": 400}).exists()
     assert plots.ablation_bars(df[df.budget_b == 150], "correct_det", tmp_path / "b.png", "t").exists()
     assert plots.qtype_heatmap(df, "correct_det", tmp_path / "c.png", "t").exists()
+
+
+def test_bootstrap_p_capped_at_one_for_identical_arms():
+    import pandas as pd
+    from memcomp.bench.stats import paired_cluster_bootstrap
+    rows = [{"instance_id": f"i{i}", "question_id": f"q{j}", "method": m, "budget_b": 400, "budget_r": 400,
+             "correct_det": float((i + j) % 2)} for i in range(5) for j in range(3) for m in ("A", "B")]
+    c = paired_cluster_bootstrap(pd.DataFrame(rows), "correct_det", "A", "B", 400, 400, n_boot=500)
+    assert c.diff == 0.0 and c.p == 1.0

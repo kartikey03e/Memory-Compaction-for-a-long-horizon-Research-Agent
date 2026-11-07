@@ -1,0 +1,11 @@
+subset,metric,method_a,method_b,budget_b,budget_r,n_instances,n_questions,mean_a,mean_b,diff,ci_low,ci_high,p,p_holm
+all 18,judge_correct,M-IV,truncation,1500,600,18,18,0.2222,0.0,0.2222,0.0556,0.4444,0.024,0.12
+all 18,judge_correct,M-IV,naive_summary,1500,600,18,18,0.2222,0.1111,0.1111,-0.1667,0.3889,0.5412,1.0
+all 18,judge_correct,M-IV,M-I,1500,600,18,18,0.2222,0.1667,0.0556,0.0,0.1667,0.712,1.0
+all 18,judge_correct,M-IV,M-II,1500,600,18,18,0.2222,0.1667,0.0556,0.0,0.1667,0.712,1.0
+all 18,judge_correct,M-IV,M-III,1500,600,18,18,0.2222,0.2778,-0.0556,-0.2222,0.1111,0.7814,1.0
+excl. SSA (15),judge_correct,M-IV,truncation,1500,600,15,15,0.2667,0.0,0.2667,0.0667,0.4667,0.0194,0.097
+excl. SSA (15),judge_correct,M-IV,naive_summary,1500,600,15,15,0.2667,0.1333,0.1333,-0.2,0.4667,0.5358,1.0
+excl. SSA (15),judge_correct,M-IV,M-I,1500,600,15,15,0.2667,0.2,0.0667,0.0,0.2,0.7032,1.0
+excl. SSA (15),judge_correct,M-IV,M-II,1500,600,15,15,0.2667,0.2,0.0667,0.0,0.2,0.7032,1.0
+excl. SSA (15),judge_correct,M-IV,M-III,1500,600,15,15,0.2667,0.2667,0.0,-0.2,0.2,1.0,1.0

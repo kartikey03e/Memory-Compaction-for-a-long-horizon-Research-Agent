@@ -1,0 +1,11 @@
+metric,method_a,method_b,budget_b,budget_r,n_instances,n_questions,mean_a,mean_b,diff,ci_low,ci_high,p,p_holm
+correct_det,M-IV@no_bundles,M-IV,400,400,10,130,0.4,0.4231,-0.0231,-0.0538,0.0077,0.193,
+retention,M-IV@no_bundles,M-IV,400,400,10,110,0.4273,0.4455,-0.0182,-0.0545,0.0182,0.3692,
+correct_det,M-IV@no_consolidation,M-IV,400,400,10,130,0.3692,0.4231,-0.0538,-0.1154,0.0,0.0622,
+retention,M-IV@no_consolidation,M-IV,400,400,10,110,0.3864,0.4455,-0.0591,-0.1182,-0.0045,0.039,
+correct_det,M-IV@no_graph_expansion,M-IV,400,400,10,130,0.4231,0.4231,0.0,0.0,0.0,1.0,
+retention,M-IV@no_graph_expansion,M-IV,400,400,10,110,0.4455,0.4455,0.0,0.0,0.0,1.0,
+correct_det,M-IV@no_relations,M-IV,400,400,10,130,0.6077,0.4231,0.1846,0.1154,0.2538,0.0001,
+retention,M-IV@no_relations,M-IV,400,400,10,110,0.6364,0.4455,0.1909,0.1,0.2864,0.0001,
+correct_det,M-IV@no_update_guards,M-IV,400,400,10,130,0.4231,0.4231,0.0,0.0,0.0,1.0,
+retention,M-IV@no_update_guards,M-IV,400,400,10,110,0.4455,0.4455,0.0,0.0,0.0,1.0,

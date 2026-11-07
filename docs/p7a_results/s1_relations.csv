@@ -1,0 +1,4 @@
+metric,method_a,method_b,budget_b,budget_r,n_instances,n_questions,mean_a,mean_b,diff,ci_low,ci_high,p,p_holm
+correct_det,M-IV2,M-IV2@with_relations,150,400,20,260,0.4577,0.3231,0.1346,0.0654,0.2,0.0001,0.0003
+correct_det,M-IV2,M-IV2@with_relations,400,400,20,260,0.9077,0.8154,0.0923,0.0577,0.1269,0.0001,0.0003
+correct_det,M-IV2,M-IV2@with_relations,1000,400,20,260,0.9231,0.9231,-0.0,-0.0423,0.0423,0.9732,0.9732

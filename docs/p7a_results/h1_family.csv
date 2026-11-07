@@ -1,0 +1,16 @@
+metric,method_a,method_b,budget_b,budget_r,n_instances,n_questions,mean_a,mean_b,diff,ci_low,ci_high,p,p_holm,reject_H0_holm_0.05,favours_target
+correct_det,M-IV2,truncation,150,400,20,260,0.4577,0.1615,0.2962,0.2462,0.3462,0.0001,0.0015,True,True
+correct_det,M-IV2,naive_summary,150,400,20,260,0.4577,0.6923,-0.2346,-0.2846,-0.1808,0.0001,0.0015,True,False
+correct_det,M-IV2,M-I,150,400,20,260,0.4577,0.5885,-0.1308,-0.1885,-0.0731,0.0001,0.0015,True,False
+correct_det,M-IV2,M-II,150,400,20,260,0.4577,0.4885,-0.0308,-0.0923,0.0308,0.3212,0.6424,False,False
+correct_det,M-IV2,M-III,150,400,20,260,0.4577,0.55,-0.0923,-0.1385,-0.0423,0.0001,0.0015,True,False
+correct_det,M-IV2,truncation,400,400,20,260,0.9077,0.3154,0.5923,0.5462,0.6385,0.0001,0.0015,True,True
+correct_det,M-IV2,naive_summary,400,400,20,260,0.9077,0.8115,0.0962,0.0385,0.1577,0.0001,0.0015,True,True
+correct_det,M-IV2,M-I,400,400,20,260,0.9077,0.6692,0.2385,0.1923,0.2846,0.0001,0.0015,True,True
+correct_det,M-IV2,M-II,400,400,20,260,0.9077,0.8962,0.0115,-0.0269,0.05,0.6054,0.6424,False,False
+correct_det,M-IV2,M-III,400,400,20,260,0.9077,0.6808,0.2269,0.1808,0.2731,0.0001,0.0015,True,True
+correct_det,M-IV2,truncation,1000,400,20,260,0.9231,0.3154,0.6077,0.5654,0.65,0.0001,0.0015,True,True
+correct_det,M-IV2,naive_summary,1000,400,20,260,0.9231,0.8615,0.0615,0.0192,0.1038,0.003,0.013,True,True
+correct_det,M-IV2,M-I,1000,400,20,260,0.9231,0.6692,0.2538,0.2231,0.2846,0.0001,0.0015,True,True
+correct_det,M-IV2,M-II,1000,400,20,260,0.9231,0.8885,0.0346,0.0038,0.0654,0.0378,0.1134,False,False
+correct_det,M-IV2,M-III,1000,400,20,260,0.9231,0.9692,-0.0462,-0.0808,-0.0154,0.0026,0.013,True,False

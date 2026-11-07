@@ -1,0 +1,2 @@
+metric,method_a,method_b,budget_b,budget_r,n_instances,n_questions,mean_a,mean_b,diff,ci_low,ci_high,p,p_holm
+correct_det,M-IV2,M-IV2@m4_render,400,400,10,130,0.8923,0.5846,0.3077,0.2385,0.3846,0.0001,0.0001

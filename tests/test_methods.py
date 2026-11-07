@@ -209,3 +209,33 @@ def test_agent_uses_configured_method(repo, tok, fake_llm, fake_embedder):
     s2 = agent.start_session("p")
     t = agent.ask(s2.session_id, "What was the accuracy?")
     assert t.context.provider == "M-II" and "[Fact|current] Validation accuracy is 0.912." in t.context.text
+
+
+@pytest.mark.parametrize("B", [40, 120, 400])
+def test_dated_m2_respects_B_and_shows_earliest_evidence_date(mctx, scope, tok, B):
+    m, v = build(mctx, "M-II", scope, B, dates="first_md")
+    snap = mctx.repo.render_snapshot(v.version_id, m.render)
+    assert v.stored_tokens == sum(tok.count(t) for t in snap.texts.values()) <= B
+    date = re.compile(r" \([A-Z][a-z]{2} \d{1,2}\)$")
+    assert snap.texts and all(date.search(t) for t in snap.texts.values())
+
+
+def test_plain_m2_is_unchanged_by_the_dates_option(mctx, scope):
+    m, v = build(mctx, "M-II", scope, 400)
+    snap = mctx.repo.render_snapshot(v.version_id, m.render)
+    by_id = {mm.memory.memory_id: mm for mm in snap.members}
+    assert snap.texts == {k: f"[{by_id[k[2:]].memory.type.value}|{by_id[k[2:]].validity}] {by_id[k[2:]].memory.content}"
+                          for k in snap.texts}
+    assert m.mem_dates([mm.memory for mm in snap.members]) == {}
+
+
+@pytest.mark.parametrize("B", [40, 120, 400])
+def test_compact_dated_m2_respects_B_and_uses_m4v2_unit_format(mctx, scope, tok, B):
+    m, v = build(mctx, "M-II", scope, B, dates="first_md", render="compact")
+    snap = mctx.repo.render_snapshot(v.version_id, m.render)
+    assert v.stored_tokens == sum(tok.count(t) for t in snap.texts.values()) <= B
+    for mm in snap.members:
+        t = snap.texts["m:" + mm.memory.memory_id]
+        assert "|" not in t.split(" ")[0] and not t.startswith("Fact:")
+        assert ("[" + mm.validity + "]" in t) == (mm.validity != "current")
+        assert re.search(r" \([A-Z][a-z]{2} \d{1,2}\)$", t)

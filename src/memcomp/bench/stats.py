@@ -62,6 +62,25 @@ def paired_cluster_bootstrap(df: pd.DataFrame, metric: str, a: str, b: str, budg
                       float(np.percentile(boots, 97.5)), min(1.0, max(float(p), 1.0 / n_boot)))
 
 
+def equivalence_bootstrap(df: pd.DataFrame, metric: str, a: str, b: str, budget_b: int, budget_r: int,
+                          margin: float, n_boot: int = 10000, seed: int = 0) -> dict | None:
+    """Bootstrap TOST: is |mean(a - b)| < margin?  Same paired cluster resampling (and seed) as
+    ``paired_cluster_bootstrap``. p_tost = max(P(diff >= margin), P(diff <= -margin)) under resampling,
+    floored at 1/n_boot; equivalence is claimed when p_tost (after any correction) < alpha."""
+    c = paired_cluster_bootstrap(df, metric, a, b, budget_b, budget_r, n_boot, seed)
+    if c is None:
+        return None
+    da, db = _at_budget(df, a, budget_b, budget_r), _at_budget(df, b, budget_b, budget_r)
+    key = ["instance_id", "question_id"]
+    m = da[key + [metric]].merge(db[key + [metric]], on=key, suffixes=("_a", "_b")).dropna()
+    per = m.groupby("instance_id").agg(a=(f"{metric}_a", "mean"), b=(f"{metric}_b", "mean"))
+    d = (per["a"].astype(float) - per["b"].astype(float)).to_numpy()
+    boots = d[np.random.default_rng(seed).integers(0, len(d), size=(n_boot, len(d)))].mean(axis=1)
+    p_tost = max((boots >= margin).mean(), (boots <= -margin).mean())
+    return {**c.__dict__, "margin": margin, "ci90_low": float(np.percentile(boots, 5)),
+            "ci90_high": float(np.percentile(boots, 95)), "p_tost": max(float(p_tost), 1.0 / n_boot)}
+
+
 def holm(pvals: list[float]) -> list[float]:
     """Holm-Bonferroni adjusted p-values (monotone, capped at 1)."""
     order = sorted(range(len(pvals)), key=lambda i: pvals[i])

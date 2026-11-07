@@ -67,3 +67,23 @@ def test_bootstrap_p_capped_at_one_for_identical_arms():
              "correct_det": float((i + j) % 2)} for i in range(5) for j in range(3) for m in ("A", "B")]
     c = paired_cluster_bootstrap(pd.DataFrame(rows), "correct_det", "A", "B", 400, 400, n_boot=500)
     assert c.diff == 0.0 and c.p == 1.0
+
+
+def test_equivalence_bootstrap_detects_equal_and_different_arms():
+    import pandas as pd
+    from memcomp.bench.stats import equivalence_bootstrap
+    rows = []
+    for i in range(20):
+        for q in range(10):
+            same = float((i + q) % 3 != 0)
+            rows += [{"instance_id": f"i{i}", "question_id": f"q{q}", "method": "A", "budget_b": 400,
+                      "budget_r": 400, "acc": same},
+                     {"instance_id": f"i{i}", "question_id": f"q{q}", "method": "B", "budget_b": 400,
+                      "budget_r": 400, "acc": same},
+                     {"instance_id": f"i{i}", "question_id": f"q{q}", "method": "C", "budget_b": 400,
+                      "budget_r": 400, "acc": float(q < 9)}]
+    df = pd.DataFrame(rows)
+    eq = equivalence_bootstrap(df, "acc", "A", "B", 400, 400, margin=0.05, n_boot=2000)
+    assert eq["diff"] == 0 and eq["p_tost"] == 1 / 2000
+    ne = equivalence_bootstrap(df, "acc", "A", "C", 400, 400, margin=0.05, n_boot=2000)
+    assert ne["p_tost"] > 0.5

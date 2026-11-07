@@ -64,8 +64,19 @@ def typed_scores(mems: Sequence[MemoryRecord], validity: dict[str, Validity], p:
     return out
 
 
-def render_m2(m: MemoryRecord, validity: str) -> str:
-    return f"[{m.type.value}|{validity}] {m.content}"
+DATE_FORMATS = {"first_md": "%b %-d", "first_full": "%b %-d %Y"}  # same display as M-IV2's ``date_style``
+
+
+def render_m2(m: MemoryRecord, validity: str, date: str = "", style: str = "m2") -> str:
+    """``m2``: ``[Type|validity] claim``.  ``compact``: M-IV2's unit format without aliases or edges
+    (``Type: [validity] claim``, with "Fact" and "current" implicit)."""
+    if style == "compact":
+        parts = ([m.type.value + ":"] if m.type.value != "Fact" else []) + (
+            [f"[{validity}]"] if validity != "current" else []) + [m.content]
+        text = " ".join(parts)
+    else:
+        text = f"[{m.type.value}|{validity}] {m.content}"
+    return text + (f" ({date})" if date else "")
 
 
 class _SimilarityRetrieval(_Cached):
@@ -137,7 +148,22 @@ class TypedFlat(_SimilarityRetrieval, MemoryMethod):
     name = "M-II"
     uses_embeddings = True
     params = {"w_type": 0.5, "w_recency": 0.3, "w_confidence": 0.2,
-              "type_weights": TYPE_WEIGHTS, "validity_weights": VALIDITY_WEIGHTS}
+              "type_weights": TYPE_WEIGHTS, "validity_weights": VALIDITY_WEIGHTS,
+              "dates": None,  # None (P6 M-II) | first_md | first_full: earliest evidence date, as M-IV2 shows it
+              "render": "m2"}  # m2 (P6 M-II) | compact (M-IV2's unit format)
+
+    def mem_dates(self, mems: Sequence[MemoryRecord]) -> dict[str, str]:
+        """Display date of each memory's earliest evidence episode ({} when dates are off)."""
+        fmt = DATE_FORMATS.get(self.params["dates"]) if self.params["dates"] else None
+        if not fmt:
+            return {}
+        times = self.ctx.repo.episode_times({e.episode_id for m in mems for e in m.evidence})
+        out = {}
+        for m in mems:
+            ts = [times[e.episode_id][0] for e in m.evidence if e.episode_id in times]
+            if ts:
+                out[m.memory_id] = f"{min(ts):{fmt}}"
+        return out
 
     def rank(self, mems: Sequence[MemoryRecord]) -> tuple[list[tuple[MemoryRecord, Validity, float]], list[dict]]:
         """Exact-dedup then score; returns (memory, validity, score) best first, plus dedup decisions."""
@@ -149,7 +175,9 @@ class TypedFlat(_SimilarityRetrieval, MemoryMethod):
 
     def select(self, mems: Sequence[MemoryRecord], budget: int | None) -> tuple[list[NewMember], list[dict]]:
         ranked, decisions = self.rank(mems)
-        costs = [(m.memory_id, self.unit_cost(render_m2(m, v.value))) for m, v, _ in ranked]
+        dates = self.mem_dates([m for m, _, _ in ranked])
+        costs = [(m.memory_id, self.unit_cost(render_m2(m, v.value, dates.get(m.memory_id, ""),
+                                                                 self.params["render"]))) for m, v, _ in ranked]
         kept, dropped = select_within_budget(costs, budget)
         info = {m.memory_id: (v, s) for m, v, s in ranked}
         decisions += [{"memory_id": k, "action": "keep", "reason": "score rank within B", "score": info[k][1]} for k in kept]
@@ -161,4 +189,7 @@ class TypedFlat(_SimilarityRetrieval, MemoryMethod):
         return BuildPlan(members=members, decisions=decisions)
 
     def render(self, snap: VersionSnapshot) -> dict[str, str]:
-        return {"m:" + m.memory.memory_id: render_m2(m.memory, m.validity) for m in snap.members}
+        dates = self.mem_dates([m.memory for m in snap.members])
+        return {"m:" + m.memory.memory_id: render_m2(m.memory, m.validity, dates.get(m.memory.memory_id, ""),
+                                                            self.params["render"])
+                for m in snap.members}

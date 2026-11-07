@@ -206,7 +206,9 @@ class Runner:
         name, _, variant = spec.partition("@")
         params = dict(cfg.method_params.get(name, {}))
         if variant:
-            table = {"M-IV": ABLATIONS, "M-IV2": {**ABLATIONS, **ABLATIONS_V2}}.get(name, {})
+            table = {"M-IV": ABLATIONS, "M-IV2": {**ABLATIONS, **ABLATIONS_V2},
+                     "M-II": {"dated": {"dates": "first_md"},
+                              "compact_dated": {"dates": "first_md", "render": "compact"}}}.get(name, {})
             if variant not in table:
                 raise ValueError(f"unknown method variant {spec!r}")
             params.update(table[variant])

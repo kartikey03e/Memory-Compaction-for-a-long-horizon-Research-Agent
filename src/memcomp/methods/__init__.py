@@ -1,6 +1,6 @@
 """Memory methods registry.
 
-Implemented: uncompacted, full_history, truncation, naive_summary, M-I, M-II, M-III (P2), M-IV (P3).
+Implemented: uncompacted, full_history, truncation, naive_summary, M-I, M-II, M-III (P2), M-IV (P3), M-IV2 = M-IV' (post-P6 redesign).
 M-V (learned policy) is future work.
 """
 from __future__ import annotations
@@ -11,10 +11,11 @@ from memcomp.methods.baselines import FullHistory, NaiveSummary, Truncation
 from memcomp.methods.claims import TypedFlat, Uncompacted, VectorOnly
 from memcomp.methods.hierarchical import Hierarchical
 from memcomp.methods.m4 import ProvenanceGraph
+from memcomp.methods.m4v2 import ProvenanceGraphV2
 
 REGISTRY: dict[str, type[MemoryMethod]] = {
     cls.name: cls for cls in (Uncompacted, FullHistory, Truncation, NaiveSummary, VectorOnly, TypedFlat, Hierarchical,
-                                  ProvenanceGraph)
+                                  ProvenanceGraph, ProvenanceGraphV2)
 }
 
 

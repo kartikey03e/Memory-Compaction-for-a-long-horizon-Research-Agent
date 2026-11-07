@@ -201,13 +201,15 @@ class Runner:
     def method_for(self, spec: str, cfg: RunConfig) -> MemoryMethod:
         """``name`` or ``name@variant`` (M-IV ablations); the spec string is the reported method label."""
         from memcomp.methods.m4 import ABLATIONS
+        from memcomp.methods.m4v2 import ABLATIONS_V2
 
         name, _, variant = spec.partition("@")
         params = dict(cfg.method_params.get(name, {}))
         if variant:
-            if name != "M-IV" or variant not in ABLATIONS:
+            table = {"M-IV": ABLATIONS, "M-IV2": {**ABLATIONS, **ABLATIONS_V2}}.get(name, {})
+            if variant not in table:
                 raise ValueError(f"unknown method variant {spec!r}")
-            params.update(ABLATIONS[variant])
+            params.update(table[variant])
         return get_method(name, self.mctx, **params)
 
     @staticmethod

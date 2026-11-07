@@ -10,8 +10,8 @@ from memcomp.extraction import ExtractionOutcome, LocatedQuote, PreparedMemory
 from memcomp.methods import REGISTRY, MethodContext, get_method
 from memcomp.schemas import EvidenceMatch, MemoryType, Origin, Validity, VersionStatus
 
-ALL = ["uncompacted", "full_history", "truncation", "naive_summary", "M-I", "M-II", "M-III", "M-IV"]
-BUDGETED = ["truncation", "naive_summary", "M-I", "M-II", "M-III", "M-IV"]
+ALL = ["uncompacted", "full_history", "truncation", "naive_summary", "M-I", "M-II", "M-III", "M-IV", "M-IV2"]
+BUDGETED = ["truncation", "naive_summary", "M-I", "M-II", "M-III", "M-IV", "M-IV2"]
 
 # (session, user text, [(type, content, asserted_validity)])
 CORPUS = [

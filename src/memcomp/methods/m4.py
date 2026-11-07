@@ -183,6 +183,31 @@ class ProvenanceGraph(_Cached, MemoryMethod):
                 pairs[new.id] = [(ordered[j].id, cos) for j, cos, _ in cand[:p["pair_top_k"]]]
         return exact, pairs
 
+    # ------------------------------------------------------------------ hooks (overridden by M-IV')
+    def _outcome(self, j: JudgmentRecord, new: Claim, old: Claim):
+        return apply_rules(j, new, old, self.params)
+
+    def _requirements(self, g, validity) -> dict[str, set[str]]:
+        return requirements(g, validity)
+
+    def _render_units(self, members, links, ep_dates) -> dict[str, str]:
+        return render_units(members, links, ep_dates)
+
+    def _estimate_costs(self, nodes, validity, edge_list, ep_dates) -> dict[str, int]:
+        """Upper bound of each unit's rendered cost (longest alias, all its edges drawn)."""
+        tok = self.ctx.tok
+        full_alias = {k: "m" + k.split("_", 1)[-1] for k in nodes}
+        owned: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        for s, d, r in edge_list:
+            owned[min(s, d) if r == RelationType.CONTRADICTS.value else s].append(
+                (r, full_alias[max(s, d) if r == RelationType.CONTRADICTS.value else d]))
+        est = {}
+        for k, n in nodes.items():
+            dates = sorted({ep_dates[e] for e in n.episodes if e in ep_dates})
+            est[k] = tok.count(render_unit(full_alias[k], n.mem.type.value, validity[k].value, n.mem.content,
+                                           n.mem.origin.value, dates, owned[k])) + 1
+        return est
+
     # ------------------------------------------------------------------ build
     def plan(self, scope_id: str, budget_b: int | None) -> BuildPlan:
         p, repo, tok = self.params, self.ctx.repo, self.ctx.tok
@@ -194,7 +219,7 @@ class ProvenanceGraph(_Cached, MemoryMethod):
         exact, pairs = self._pairs(ordered)
         clf = RelationClassifier(self.ctx, p["batch_size"])
         judgments = clf.judge(scope_id, pairs, claims) if (pairs and p["relations"]) else []
-        outcomes = [apply_rules(j, claims[j.new_memory_id], claims[j.old_memory_id], p) for j in judgments]
+        outcomes = [self._outcome(j, claims[j.new_memory_id], claims[j.old_memory_id]) for j in judgments]
         for o in outcomes:
             if o.merge or o.rel is not None:
                 decisions.append({"memory_id": o.new_id, "action": "relate", "reason": o.reason[:255],
@@ -239,27 +264,18 @@ class ProvenanceGraph(_Cached, MemoryMethod):
         decisions += [{"memory_id": k, "action": "validity", "reason": why[:255], "details": {"validity": v}}
                       for k, v, why in vwhy]
         scores = score_nodes(g, validity, p)
-        req = requirements(g, validity) if p["bundles"] else {k: set() for k in nodes}
+        req = self._requirements(g, validity) if p["bundles"] else {k: set() for k in nodes}
 
         # Exact cost model = the renderer used at seal time
         ep_dates = self._dates({e for n in nodes.values() for e in n.episodes})
         edge_list = [(s, d, r.value) for (s, d), r in g.edges.items()]
 
         def exact_cost(sel: set[str]) -> int:
-            texts = render_units([(nodes[k].mem, validity[k].value) for k in sorted(sel)],
-                                 [e for e in edge_list if e[0] in sel and e[1] in sel], ep_dates)
+            texts = self._render_units([(nodes[k].mem, validity[k].value) for k in sorted(sel)],
+                                       [e for e in edge_list if e[0] in sel and e[1] in sel], ep_dates)
             return sum(tok.count(t) for t in texts.values())
 
-        full_alias = {k: "m" + k.split("_", 1)[-1] for k in nodes}  # longest possible alias -> upper bound
-        owned: dict[str, list[tuple[str, str]]] = defaultdict(list)
-        for s, d, r in edge_list:
-            owned[min(s, d) if r == RelationType.CONTRADICTS.value else s].append(
-                (r, full_alias[max(s, d) if r == RelationType.CONTRADICTS.value else d]))
-        est = {}
-        for k, n in nodes.items():
-            dates = sorted({ep_dates[e] for e in n.episodes if e in ep_dates})
-            est[k] = tok.count(render_unit(full_alias[k], n.mem.type.value, validity[k].value, n.mem.content,
-                                           n.mem.origin.value, dates, owned[k])) + 1
+        est = self._estimate_costs(nodes, validity, edge_list, ep_dates)
         res = optimize(sorted(nodes), scores, est, req, budget_b, exact_cost, p["fill_tries"])
         violations = check_constraints(res.selected, req)
         if violations:  # cannot happen by construction; refuse to build a version that breaks the contract
@@ -285,7 +301,7 @@ class ProvenanceGraph(_Cached, MemoryMethod):
     # ------------------------------------------------------------------ render / retrieve
     def render(self, snap: VersionSnapshot) -> dict[str, str]:
         ep_dates = self._dates({e.episode_id for m in snap.members for e in m.memory.evidence})
-        return render_units([(m.memory, m.validity) for m in snap.members],
+        return self._render_units([(m.memory, m.validity) for m in snap.members],
                             [(l.src_id, l.dst_id, l.rel.value) for l in snap.links], ep_dates)
 
     def _graph_ready(self, version_id: str):

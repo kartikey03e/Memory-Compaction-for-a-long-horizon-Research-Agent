@@ -190,10 +190,28 @@ def cmd_bench(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_dashboard(a: argparse.Namespace) -> int:
+    """Start the Streamlit dashboard (dashboard/app.py) with the project's settings."""
+    import os
+    import subprocess
+
+    from memcomp.config import PROJECT_ROOT
+
+    app = PROJECT_ROOT / "dashboard" / "app.py"
+    cmd = [sys.executable, "-m", "streamlit", "run", str(app), "--server.port", str(a.port),
+           "--server.address", a.address, "--server.headless", "true" if a.headless else "false"]
+    return subprocess.call(cmd, cwd=PROJECT_ROOT, env=os.environ.copy())
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="memcomp")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check", help="verify DB, graph, tokenizer and Ollama").set_defaults(fn=cmd_check)
+    d = sub.add_parser("dashboard", help="start the web dashboard (Streamlit)")
+    d.add_argument("--port", type=int, default=8501)
+    d.add_argument("--address", default="localhost", help="bind address (default: local machine only)")
+    d.add_argument("--headless", action="store_true", help="do not open a browser")
+    d.set_defaults(fn=cmd_dashboard)
     sub.add_parser("init-db", help="apply migrations").set_defaults(fn=cmd_init_db)
     c = sub.add_parser("chat", help="interactive research session")
     c.add_argument("--scope", default=None)

@@ -12,6 +12,10 @@ at every budget. Most of what worked came from a compact unit format and a date 
 graph (P7b). See **[docs/REPORT.md](docs/REPORT.md)** for the full results and limitations (synthetic RMB
 benchmark, one local 7B model). The sections below describe the system as built in P0–P5.
 
+**Dashboard.** A web dashboard covers the whole system: service health, the research agent with
+retrieved evidence, a memory explorer, the knowledge graph, compaction runs with their decisions, and
+the experiment results. Start it with `.venv/bin/memcomp dashboard`; see **[docs/DASHBOARD.md](docs/DASHBOARD.md)**.
+
 ## Memory methods (P2)
 
 Every method builds a sealed version from the **same inputs**: the scope's immutable episodes and the
@@ -204,7 +208,9 @@ src/memcomp/
                        M-IV (m4.py pipeline + m4_engine.py deterministic core)
   agent.py             multi-session research agent; builds/retrieves via MEMORY_METHOD
   bench/               P5: schema, RMB generator, LongMemEval/LoCoMo adapters, ingest, runner, metrics, report
-  cli.py               memcomp check | init-db | chat | memories | versions
+  cli.py               memcomp check | init-db | chat | memories | versions | dashboard | bench
+  dashboard/           service layer for the web dashboard (runtime, queries, chat, compaction, graph, results)
+dashboard/             Streamlit app: app.py, common.py, views/ (one module per page)
 tests/                 mocked unit tests (FakeLLM)
 tests/integration/     REAL Ollama tests (-m ollama), MySQL/Neo4j tests (opt-in)
 ```
@@ -258,6 +264,7 @@ After a reboot: `colima start && docker compose --env-file .env up -d --wait`.
 .venv/bin/memcomp chat --scope my-project   # /quit ends session -> sealed, activated snapshot
 .venv/bin/memcomp memories --scope my-project
 .venv/bin/memcomp versions --scope my-project
+.venv/bin/memcomp dashboard                 # web dashboard at http://localhost:8501 (docs/DASHBOARD.md)
 ```
 
 ## Tests

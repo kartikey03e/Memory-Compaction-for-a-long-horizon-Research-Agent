@@ -17,4 +17,6 @@ numpy>=2.0
 pandas>=2.2
 tabulate>=0.9
 matplotlib>=3.9
-# Deferred to later phases (not installed yet): fastapi/uvicorn (P7).
+# Dashboard (dashboard/app.py)
+streamlit>=1.40
+plotly>=5.24

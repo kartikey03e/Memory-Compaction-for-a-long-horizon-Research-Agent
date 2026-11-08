@@ -1,0 +1,20 @@
+# Dashboard theme and server settings (no secrets here; credentials stay in .env).
+[theme]
+base = "light"
+primaryColor = "#3B5BDB"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F0FF"
+textColor = "#1E2240"
+borderColor = "#E6E8F2"
+baseRadius = "medium"
+
+[server]
+address = "localhost"
+headless = true
+runOnSave = false
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"

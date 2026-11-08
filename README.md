@@ -6,10 +6,11 @@ Research prototype for the question:
 > compaction (M-IV) preserve more research-critical information and support better
 > long-horizon reasoning than simpler memory approaches?
 
-M-IV is a hypothesis under test, not an assumption. **Current status: P0–P5.**
-Methods, integration and the evaluation harness are implemented and tested for *correctness*. Only small
-pilot runs exist (descriptive, few questions). **No comparative claim can be made yet**; that needs the
-P6 experiments (budget sweeps, enough instances, statistical testing).
+M-IV is a hypothesis under test, not an assumption. **Current status: P0–P7b complete.**
+The hypothesis was **not supported**: neither M-IV (P6) nor its redesign M-IV′ (P7a) beat simpler methods
+at every budget. Most of what worked came from a compact unit format and a date per fact, not from the
+graph (P7b). See **[docs/REPORT.md](docs/REPORT.md)** for the full results and limitations (synthetic RMB
+benchmark, one local 7B model). The sections below describe the system as built in P0–P5.
 
 ## Memory methods (P2)
 

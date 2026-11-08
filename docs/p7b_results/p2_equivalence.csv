@@ -1,0 +1,4 @@
+metric,method_a,method_b,budget_b,budget_r,n_instances,n_questions,mean_a,mean_b,diff,ci_low,ci_high,p,p_holm,margin,ci90_low,ci90_high,p_tost,p_tost_holm,equivalent
+correct_det,M-IV2,M-II@compact_dated,150,400,20,260,0.4038,0.4577,-0.0538,-0.1077,0.0038,0.0686,,0.05,-0.1,-0.0077,0.568,0.568,False
+correct_det,M-IV2,M-II@compact_dated,400,400,20,260,0.8846,0.8615,0.0231,-0.0192,0.0615,0.2324,,0.05,-0.0115,0.0577,0.0987,0.1974,False
+correct_det,M-IV2,M-II@compact_dated,1000,400,20,260,0.9385,0.9385,0.0,-0.0346,0.0308,0.9958,,0.05,-0.0269,0.0269,0.0029,0.0087,True

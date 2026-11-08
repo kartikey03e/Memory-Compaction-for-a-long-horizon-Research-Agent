@@ -1,0 +1,10 @@
+subset,metric,method_a,method_b,budget_b,budget_r,n_instances,n_questions,mean_a,mean_b,diff,ci_low,ci_high,p,p_holm,significant
+all,correct_det,M-II@dated,M-II,150,400,20,260,0.4038,0.4846,-0.0808,-0.1154,-0.05,0.0001,0.0006,True
+all,correct_det,M-II@compact_dated,M-II@dated,150,400,20,260,0.4577,0.4038,0.0538,0.0154,0.0962,0.006,0.012,True
+all,correct_det,M-II@dated,M-II,400,400,20,260,0.7692,0.8769,-0.1077,-0.1423,-0.0731,0.0001,0.0006,True
+all,correct_det,M-II@compact_dated,M-II@dated,400,400,20,260,0.8615,0.7692,0.0923,0.0423,0.1423,0.0002,0.0006,True
+all,correct_det,M-II@dated,M-II,1000,400,20,260,0.9577,0.8885,0.0692,0.0385,0.0962,0.0001,0.0006,True
+all,correct_det,M-II@compact_dated,M-II@dated,1000,400,20,260,0.9385,0.9577,-0.0192,-0.0538,0.0192,0.3452,0.3452,False
+temporal only,correct_det,M-II@dated,M-II,150,400,20,20,0.0,0.0,0.0,0.0,0.0,1.0,1.0,False
+temporal only,correct_det,M-II@dated,M-II,400,400,20,20,1.0,0.0,1.0,1.0,1.0,0.0001,0.0003,True
+temporal only,correct_det,M-II@dated,M-II,1000,400,20,20,1.0,0.0,1.0,1.0,1.0,0.0001,0.0003,True

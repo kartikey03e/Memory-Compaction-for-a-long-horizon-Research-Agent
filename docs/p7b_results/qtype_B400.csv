@@ -1,0 +1,11 @@
+qtype,M-II@compact_dated,M-IV2,M-II@dated,M-II,M-III,naive_summary
+abstention,1.0,1.0,0.9,1.0,1.0,1.0
+contradiction,0.85,0.9,1.0,1.0,0.75,1.0
+current_value,1.0,0.975,1.0,0.975,1.0,1.0
+decision,0.95,0.9,1.0,0.95,0.9,0.8
+dependency,0.5,0.7,0.05,0.8,0.05,0.4
+exact_recall,1.0,1.0,0.975,1.0,0.925,1.0
+open_question,0.75,0.65,1.0,0.95,0.95,0.95
+previous_value,0.675,0.825,0.15,0.975,0.2,0.575
+resolved_question,0.8,0.75,0.8,0.8,1.0,1.0
+temporal,1.0,1.0,1.0,0.0,0.0,0.2

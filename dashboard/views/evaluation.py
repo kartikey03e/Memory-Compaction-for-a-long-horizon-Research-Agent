@@ -50,10 +50,9 @@ def _cards(s: pd.DataFrame, b: int, r: int) -> None:
                 C.card(CORE_DISPLAY[m], "Not yet evaluated", f"not in this experiment at B = {b}")
                 continue
             row = d.loc[m]
-            ret = f"retention {row['retention']:.2f}" if pd.notna(row.get("retention")) else "retention n/a"
             st.markdown(f'<div class="mc-card" style="border-top:4px solid {_color(m)}"><div class="lbl">{C.esc(CORE_DISPLAY[m])}</div>'
-                        f'<div class="val">{row["acc_det"]:.3f}</div><div class="sub">accuracy at B = {b} · {ret} · '
-                        f'stale {row["stale_rate"] if pd.notna(row["stale_rate"]) else float("nan"):.3f} · n = {int(row["n"])}</div></div>',
+                        f'<div class="val">{row["acc_det"]:.3f}</div><div class="sub">task completion (accuracy) at B = {b} · '
+                        f'n = {int(row["n"])}</div></div>',
                         unsafe_allow_html=True)
 
 
@@ -88,36 +87,19 @@ def render() -> None:
         _cards(s, b_card, r)
     st.write("")
 
-    tabs = st.tabs(["Methods across B", "Metric grid", "Question types", "Ablations", "Statistical tests"])
+    tabs = st.tabs(["Methods across B", "Question types", "Ablations", "Statistical tests"])
     all_methods = sorted(s["method"].unique(), key=lambda m: (m not in R.CORE, m))
     with tabs[0]:
-        c1, c2 = st.columns([1.3, 2])
-        metric = c1.selectbox("Metric", list(R.METRICS), format_func=lambda k: R.METRICS[k][0])
-        chosen = c2.multiselect("Methods", all_methods, default=[m for m in all_methods if m in R.CORE or "IV2" in m or m == "naive_summary"],
+        metric = "acc_det"  # task completion (accuracy) is the only metric shown on this page
+        chosen = st.multiselect("Methods", all_methods, default=[m for m in all_methods if m in R.CORE or "IV2" in m or m == "naive_summary"],
                                 format_func=R.display)
-        st.caption(R.METRICS[metric][1] + (" Lower is better." if metric in R.LOWER_IS_BETTER else ""))
+        st.caption(R.METRICS[metric][1])
         fig = _metric_chart(s, metric, chosen, set(R.CORE) | {m for m in chosen if "IV2" in m}, r)
         if fig is None:
             C.empty("Not recorded in this experiment", f"{R.METRICS[metric][0]} is not available for these runs.")
         else:
             st.plotly_chart(fig, use_container_width=True)
-        st.info("Retrieval latency on its own is not recorded by the runner. ‘Answer latency’ is retrieval plus Qwen generation.",
-                icon=":material/timer:")
     with tabs[1]:
-        grid = ["acc_det", "retention", "ev_recall_ctx", "stale_rate", "compression", "build_seconds"]
-        core = [m for m in all_methods if m in R.CORE or "IV2" in m]
-        for i in range(0, len(grid), 2):
-            cols = st.columns(2)
-            for col, metric in zip(cols, grid[i:i + 2]):
-                with col:
-                    st.markdown(f"**{R.METRICS[metric][0]}**")
-                    fig = _metric_chart(s, metric, core, set(core), r)
-                    if fig is None:
-                        st.caption("Not recorded in this experiment.")
-                    else:
-                        fig.update_layout(height=280, showlegend=(i == 0 and col == cols[0]), yaxis_title=None)
-                        st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
-    with tabs[2]:
         q = R.by_qtype(exp)
         if q is None or not len(q):
             st.caption("No per-question-type summary in this experiment.")
@@ -142,7 +124,7 @@ def render() -> None:
                             zmin=0, zmax=1, aspect="auto")
             fig.update_layout(**C.PLOTLY_LAYOUT, height=420, title=f"Accuracy by question type at B = {bq}", coloraxis_showscale=False)
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
-    with tabs[3]:
+    with tabs[2]:
         ab = R.ablations(valid)
         if ab is None:
             C.empty("No ablations found", "Ablation variants are method ids with ‘@’ in an experiment.")
@@ -156,9 +138,15 @@ def render() -> None:
                               title="Accuracy change: ablation variant minus its base method (same experiment, same B)",
                               xaxis_title="Δ accuracy", yaxis_title=None)
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
-            st.dataframe(ab.drop(columns=["label"]), hide_index=True, use_container_width=True)
-    with tabs[4]:
-        an = R.analyses()
+            st.dataframe(ab.drop(columns=["label", "retention_variant"]), hide_index=True, use_container_width=True)
+    with tabs[3]:
+        # accuracy analyses only: keep rows whose metric is task completion (correct_det)
+        an = []
+        for a in R.analyses():
+            if "metric" in a.frame.columns:
+                a.frame = a.frame[a.frame["metric"] == "correct_det"]
+            if len(a.frame):
+                an.append(a)
         if not an:
             C.empty("No statistical analyses found", "The analysis scripts write them to docs/p*_results/.")
         else:

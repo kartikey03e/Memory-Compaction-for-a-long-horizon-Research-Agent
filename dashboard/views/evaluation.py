@@ -78,15 +78,10 @@ def render() -> None:
     if exp.role.startswith("void"):
         st.warning("This run is marked void in the study manifest and is excluded from every analysis.")
 
-    run_rs = sorted(int(x) for x in s["budget_r"].unique())
-    rs = sorted(set(run_rs) | {150, 400})  # 150 and 400 are always offered
+    rs = sorted(s["budget_r"].unique())
     bs = sorted(b for b in s["budget_b"].unique() if b > 0)
     c1, c2 = st.columns(2)
-    r = c1.selectbox("Retrieval budget R", rs, index=rs.index(400) if 400 in run_rs else rs.index(run_rs[-1]))
-    if r not in run_rs:
-        has_r = [e.label for e in valid if r in e.budgets_r and e.exp_id != exp.exp_id]
-        st.info(f"This experiment was run with R = {', '.join(map(str, run_rs))} only, so there are no results at R = {r}."
-                + (f" R = {r} was evaluated in: {'; '.join(has_r)}." if has_r else ""), icon=":material/info:")
+    r = c1.selectbox("Retrieval budget R", rs, index=len(rs) - 1 if 400 not in rs else rs.index(400))
     b_card = c2.select_slider("Budget for the summary cards", bs, value=400 if 400 in bs else bs[len(bs) // 2]) if bs else None
     if b_card is not None:
         _cards(s, b_card, r)

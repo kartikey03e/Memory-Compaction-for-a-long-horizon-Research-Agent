@@ -50,19 +50,23 @@ The research database is never touched by this. `data/` is git-ignored.
 | **Memory explorer** | Searchable, filterable table (type, validity in a version, origin, confidence) with importance, storage cost, source and timestamp; per-memory detail with the source episode and the quoted span highlighted, relations, version history and consolidation parents | `Repository.list_memories`, `list_members`, `get_episode` |
 | **Knowledge graph** | Nodes and SUPPORTS / CONTRADICTS / SUPERSEDES / DEPENDS_ON / DERIVED_FROM / RELATED edges of a version; filter by relation and type, colour by type or validity, click a node to see its connections and evidence | Neo4j projection (Cypher) → NetworkX projection → authoritative MySQL snapshot, in that order; the page says which one it read |
 | **Memory compaction** | Choose method and B, run, see status; per version: decisions (keep / drop / merge / relate / validity / edge_drop) with reasons and scores, score distribution, before/after comparison, retained provenance and relations, full configuration | `VersionManager.method(name).build`, `VersionManager.activate`, `Repository.list_decisions`, `snapshot` |
-| **Evaluation & results** | Per experiment: accuracy (task completion), fact retention, provenance (evidence recall in context, evidence retained), stale-memory rate, compression ratio, compaction cost, answer latency, by B; contradiction handling and dependency preservation by question type; all ablations; the pre-registered statistical tests | `data/results/*/` (runner outputs), `data/results/p*_manifest.json`, `docs/p*_results/*.csv` |
+| **Evaluation & results** | Per experiment: task-completion accuracy for every method across B (summary cards and chart); accuracy by question type, including contradiction handling and dependency preservation; all ablations; the pre-registered statistical tests (accuracy rows) | `data/results/*/` (runner outputs), `data/results/p*_manifest.json`, `docs/p*_results/*.csv` |
 
 Activation is the existing guarded path: FAISS and the graph projection are verified against
 MySQL first, and if that fails the previous version stays active (the page reports why).
 
-### Metrics that are not available
+### Scope of the results page
 
-* **Retrieval latency on its own** was never recorded by the benchmark runner. The page shows
-  *answer latency* (retrieval + Qwen generation, from `results.jsonl`) and says so.
-* **Compression ratio** is stored tokens ÷ the `uncompacted` version's stored tokens in the
-  same experiment; experiments without an `uncompacted` run show it as not recorded.
-* An experiment folder without `summary.csv` (a run still in progress) shows **Not yet evaluated**.
-  Runs marked void in a study manifest are hidden unless asked for, and labelled void.
+* The page shows **task-completion accuracy only**. The other metrics the runner records (fact
+  retention, evidence recall, stale-answer rate, stored tokens and build time) stay in each
+  experiment's `summary.csv` and `builds.jsonl`, and in the results reports under `docs/`.
+* The retrieval budget R lists only the values an experiment was run with (R = 400 for the P6,
+  P7a and P7b sweeps; P6 E2 is the R sweep).
+* Each experiment includes only the methods its study needed, so a summary card for a method the
+  study did not run shows **Not yet evaluated** (for example M-I and M-IV in P7b, which compared
+  M-IV′ with dated M-II). P6 E1 has all four of M-I to M-IV.
+* An experiment folder without `summary.csv` (a run still in progress) also shows **Not yet
+  evaluated**. Runs marked void in a study manifest are hidden unless asked for, and labelled void.
 
 ## When a service is down
 

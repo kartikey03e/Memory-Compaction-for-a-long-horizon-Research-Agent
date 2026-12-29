@@ -259,3 +259,32 @@ def test_pages_show_an_error_state_when_the_store_is_down(page_runtime):
         at.run()
         assert not at.exception, (page, [e.value for e in at.exception])
         assert any("not available" in e.value for e in at.error), page
+
+
+def test_hosted_demo_renders_every_page_without_services_or_heavy_packages():
+    """Runs in a fresh process: demo mode sets process-wide environment variables."""
+    import subprocess
+
+    script = f"""
+import sys
+from streamlit.testing.v1 import AppTest
+at = AppTest.from_file({str(ROOT / "dashboard" / "demo.py")!r}, default_timeout=120).run()
+assert not at.exception, [e.value for e in at.exception]
+import common as C
+rt = C.runtime()
+assert rt.db.backend == "sqlite" and "memcomp_demo_" in str(rt.db.engine.url)
+assert rt.agent is None and rt.embedder is None and rt.status("llm").state == "off"
+page = "import sys; import common as C; C.sidebar(C.runtime()); from views import {{0}} as p; p.render()"
+for name in ["overview", "agent", "explorer", "graph", "compaction", "evaluation"]:
+    at = AppTest.from_string(page.format(name), default_timeout=120).run()
+    assert not at.exception, (name, [e.value for e in at.exception])
+    assert not at.error, (name, [e.value for e in at.error])
+    assert not any("Run compaction" in b.label for b in at.button), name
+    if name == "graph":
+        assert int(next(m.value for m in at.metric if m.label == "Edges")) > 0
+assert not {{"torch", "sentence_transformers", "neo4j", "pymysql"}} & set(sys.modules)
+"""
+    before = (ROOT / "demo" / "memcomp_demo.db").read_bytes()
+    r = subprocess.run([sys.executable, "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[-3000:]
+    assert (ROOT / "demo" / "memcomp_demo.db").read_bytes() == before

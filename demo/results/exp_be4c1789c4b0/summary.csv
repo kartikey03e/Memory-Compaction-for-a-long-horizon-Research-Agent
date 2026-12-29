@@ -1,0 +1,7 @@
+dataset,method,budget_b,budget_r,acc_det,acc_judge,stale_rate,abstain_rate,f1,ev_recall_ctx,ev_retained,ctx_tok,stored_tok,retention,n
+rmb-v1,M-IV,400,400,0.423,,0.05,0.6,0.078,0.838,0.846,377.123,379.9,0.445,130
+rmb-v1,M-IV@no_bundles,400,400,0.4,,0.0,0.531,0.079,0.804,0.808,372.085,377.4,0.427,130
+rmb-v1,M-IV@no_consolidation,400,400,0.369,,0.0,0.631,0.075,0.779,0.796,365.654,387.6,0.386,130
+rmb-v1,M-IV@no_graph_expansion,400,400,0.423,,0.0,0.6,0.076,0.838,0.846,377.831,379.9,0.445,130
+rmb-v1,M-IV@no_relations,400,400,0.608,,0.05,0.454,0.11,0.858,0.888,364.8,391.0,0.636,130
+rmb-v1,M-IV@no_update_guards,400,400,0.423,,0.05,0.608,0.078,0.838,0.846,377.123,379.9,0.445,130

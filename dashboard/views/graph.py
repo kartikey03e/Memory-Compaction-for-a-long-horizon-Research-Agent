@@ -95,12 +95,18 @@ def render() -> None:
         C.empty("No ready versions in this scope", "Build one on the Memory compaction page to see its graph.")
         return
     # prefer a version that actually has edges when the active one has none
-    default = opts.index(C.linked_version(opts, active.version_id if active and active.version_id in opts else opts[0]))
+    fallback = active.version_id if active and active.version_id in opts else opts[0]
+    if C.is_demo():  # open the demo on a graph with relations; the active version keeps none
+        fallback = next((o for o in opts if vf.loc[vf.version_id == o, "strategy"].iloc[0] == "M-IV"), fallback)
+    default = opts.index(C.linked_version(opts, fallback))
     version_id = st.selectbox("Version", opts, index=default, format_func=labels.get)
     gd = _graph(version_id, id(rt))
     state, label = SOURCE_LABEL[gd.source]
+    note = gd.note
+    if C.is_demo() and gd.source == "mysql":  # same snapshot code path, but the demo store is SQLite
+        label, note = "SQLite snapshot", "The demo reads the stored version directly; no graph database is running."
     neo = rt.status("neo4j")
-    st.markdown(f"Read from {C.pill(state, label)} " + (f"<span style='color:{C.MUTED};font-size:.8rem'>{C.esc(gd.note)}</span>" if gd.note else ""),
+    st.markdown(f"Read from {C.pill(state, label)} " + (f"<span style='color:{C.MUTED};font-size:.8rem'>{C.esc(note)}</span>" if note else ""),
                 unsafe_allow_html=True)
     if gd.source != "neo4j" and neo and not neo.ok:
         st.caption(f"Neo4j is unavailable ({neo.detail}); the same nodes and edges come from the store it is projected from.")

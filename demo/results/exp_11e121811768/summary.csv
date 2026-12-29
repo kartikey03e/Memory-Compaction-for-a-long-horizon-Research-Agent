@@ -1,0 +1,2 @@
+dataset,method,budget_b,budget_r,acc_det,acc_judge,stale_rate,abstain_rate,f1,ev_recall_ctx,ev_retained,ctx_tok,stored_tok,retention,n
+rmb-v1,M-IV2@m4_render,400,400,0.585,,0.0,0.408,0.111,0.929,0.95,366.208,387.3,0.618,130

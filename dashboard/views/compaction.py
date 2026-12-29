@@ -179,6 +179,9 @@ def render() -> None:
         return
     with st.container(border=True):
         st.markdown("##### New compaction run")
-        _run_panel(rt, scope)
+        if C.is_demo():
+            st.info("New runs are off in the hosted demo. The versions below were built earlier by the same pipeline.")
+        else:
+            _run_panel(rt, scope)
     st.markdown("##### Inspect a version")
     _inspect(rt, scope)

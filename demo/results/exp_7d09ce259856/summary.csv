@@ -1,0 +1,9 @@
+dataset,method,budget_b,budget_r,acc_det,acc_judge,stale_rate,abstain_rate,f1,ev_recall_ctx,ev_retained,ctx_tok,stored_tok,retention,n
+longmemeval_s,M-I,1500,600,0.273,0.167,,0.778,0.057,0.63,0.63,192.389,201.389,0.364,18
+longmemeval_s,M-II,1500,600,0.273,0.167,,0.667,0.054,0.63,0.63,228.944,268.222,0.364,18
+longmemeval_s,M-III,1500,600,0.364,0.278,,0.5,0.065,1.0,1.0,550.778,834.778,0.455,18
+longmemeval_s,M-IV,1500,600,0.273,0.222,,0.667,0.06,0.63,0.63,291.556,488.333,0.455,18
+longmemeval_s,full_history,-1,600,0.0,0.0,,0.444,0.037,0.324,1.0,474.0,9243.056,0.909,18
+longmemeval_s,naive_summary,1500,600,0.182,0.111,,0.611,0.045,1.0,1.0,583.944,1342.278,0.455,18
+longmemeval_s,truncation,1500,600,0.0,0.0,,0.444,0.037,0.324,0.324,474.0,1230.444,0.091,18
+longmemeval_s,uncompacted,-1,600,0.273,0.167,,0.722,0.062,0.574,0.63,319.278,694.278,0.364,18

@@ -11,6 +11,7 @@ reported as missing rather than estimated.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -19,7 +20,7 @@ import pandas as pd
 
 from memcomp.config import PROJECT_ROOT
 
-RESULTS_DIR = PROJECT_ROOT / "data" / "results"
+RESULTS_DIR = Path(os.environ.get("MEMCOMP_RESULTS_DIR") or PROJECT_ROOT / "data" / "results")  # set by the hosted demo
 DOCS_DIR = PROJECT_ROOT / "docs"
 
 # Display names; the stored method ids are kept everywhere else.

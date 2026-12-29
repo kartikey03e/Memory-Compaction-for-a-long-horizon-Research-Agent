@@ -8,4 +8,5 @@ dist/
 .env
 data/
 *.db
+!demo/memcomp_demo.db
 *.graphml

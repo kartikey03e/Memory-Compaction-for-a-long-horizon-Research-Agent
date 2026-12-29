@@ -1,0 +1,11 @@
+dataset,qtype,method,budget_b,budget_r,acc_det,acc_judge,stale_rate,abstain_rate,f1,ev_recall_ctx,ev_retained,ctx_tok,stored_tok,retention,n
+rmb-v1,abstention,M-IV2@m4_render,400,400,0.8,,,0.8,0.077,,,365.0,387.3,,10
+rmb-v1,contradiction,M-IV2@m4_render,400,400,0.0,,,1.0,0.035,0.9,1.0,367.0,387.3,0.05,10
+rmb-v1,current_value,M-IV2@m4_render,400,400,0.65,,0.0,0.25,0.077,0.85,0.85,366.3,387.3,0.7,20
+rmb-v1,decision,M-IV2@m4_render,400,400,0.7,,,0.0,0.215,0.9,1.0,367.6,387.3,0.8,10
+rmb-v1,dependency,M-IV2@m4_render,400,400,0.1,,,0.6,0.16,0.95,0.95,366.8,387.3,0.45,10
+rmb-v1,exact_recall,M-IV2@m4_render,400,400,0.85,,,0.1,0.093,1.0,1.0,365.65,387.3,0.85,20
+rmb-v1,open_question,M-IV2@m4_render,400,400,1.0,,,0.4,0.224,1.0,1.0,365.8,387.3,1.0,10
+rmb-v1,previous_value,M-IV2@m4_render,400,400,0.2,,,0.55,0.016,0.925,0.925,366.65,387.3,0.2,20
+rmb-v1,resolved_question,M-IV2@m4_render,400,400,1.0,,,0.1,0.308,0.95,1.0,365.7,387.3,1.0,10
+rmb-v1,temporal,M-IV2@m4_render,400,400,0.6,,,0.6,0.056,0.9,0.9,365.6,387.3,,10

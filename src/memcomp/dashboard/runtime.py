@@ -65,7 +65,8 @@ def _timed(fn):
     return fn(), time.perf_counter() - t0
 
 
-def build_runtime(settings: Settings | None = None, *, with_embedder: bool = True) -> Runtime:
+def build_runtime(settings: Settings | None = None, *, with_embedder: bool = True,
+                  with_llm: bool = True) -> Runtime:
     """Connect database, tokenizer, LLM, graph store and embedder; build the agent if possible."""
     s = settings or get_settings()
     rt = Runtime(settings=s)
@@ -93,18 +94,21 @@ def build_runtime(settings: Settings | None = None, *, with_embedder: bool = Tru
         rt.statuses.append(ServiceStatus("tokenizer", "down", s.tokenizer_name, scrub(e, s)))
 
     # LLM (local Ollama)
-    try:
-        from memcomp.llm import OllamaClient
+    if with_llm:
+        try:
+            from memcomp.llm import OllamaClient
 
-        rt.llm = OllamaClient(tokenizer=rt.tok) if rt.tok else None
-        if rt.llm is None:
-            raise RuntimeError("tokenizer unavailable")
-        info, secs = _timed(rt.llm.ping)
-        rt.statuses.append(ServiceStatus("llm", "ok", f"{info['model']} via Ollama {info['ollama_version']}",
-                                         f"{info.get('parameter_size') or ''} {info.get('quantization') or ''}".strip(),
-                                         secs))
-    except Exception as e:  # noqa: BLE001
-        rt.statuses.append(ServiceStatus("llm", "down", s.llm_model, scrub(e, s)))
+            rt.llm = OllamaClient(tokenizer=rt.tok) if rt.tok else None
+            if rt.llm is None:
+                raise RuntimeError("tokenizer unavailable")
+            info, secs = _timed(rt.llm.ping)
+            rt.statuses.append(ServiceStatus("llm", "ok", f"{info['model']} via Ollama {info['ollama_version']}",
+                                             f"{info.get('parameter_size') or ''} {info.get('quantization') or ''}".strip(),
+                                             secs))
+        except Exception as e:  # noqa: BLE001
+            rt.statuses.append(ServiceStatus("llm", "down", s.llm_model, scrub(e, s)))
+    else:
+        rt.statuses.append(ServiceStatus("llm", "off", s.llm_model, "not started"))
 
     # Graph store (derived): Neo4j if reachable, else the existing NetworkX fallback
     from memcomp.graph import connect_graph

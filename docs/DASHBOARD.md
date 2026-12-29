@@ -88,8 +88,8 @@ Press **Reconnect** in the sidebar after fixing a service.
 
 * `.env`: the same settings as the CLI (`DB_BACKEND`, `MYSQL_*`, `NEO4J_*`, `OLLAMA_BASE_URL`,
   `LLM_MODEL`, `STORAGE_BUDGET_B`, `RETRIEVAL_BUDGET_R`, `DEFAULT_SCOPE`, …). Credentials stay there.
-* `.streamlit/config.toml`: theme (light, blue and lavender) and server settings (localhost only,
-  no usage statistics). No secrets.
+* `.streamlit/config.toml`: theme (light, blue and lavender) and server settings (no
+  usage statistics). The localhost-only binding comes from `memcomp dashboard`, not from this file. No secrets.
 * Links: `?scope=<scope_id>` selects a project scope and `?version=<version_id>` a version on the
   explorer, graph and compaction pages, so a view can be bookmarked.
 

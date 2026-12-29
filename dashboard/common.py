@@ -6,6 +6,7 @@ from typing import Iterable
 
 import streamlit as st
 
+from memcomp.dashboard.demo import is_demo
 from memcomp.dashboard.runtime import Runtime, build_runtime
 
 BLUE, LAVENDER, INK, MUTED = "#3B5BDB", "#9775FA", "#1E2240", "#636985"
@@ -112,9 +113,9 @@ def fmt_ts(ts) -> str:
 
 
 # --------------------------------------------------------------------------- runtime + scope
-@st.cache_resource(show_spinner="Connecting to MySQL, Neo4j, FAISS and Ollama…")
+@st.cache_resource(show_spinner="Loading the demo data…" if is_demo() else "Connecting to MySQL, Neo4j, FAISS and Ollama…")
 def get_runtime() -> Runtime:
-    return build_runtime()
+    return build_runtime(with_embedder=not is_demo(), with_llm=not is_demo())
 
 
 def reconnect() -> None:
@@ -167,6 +168,8 @@ def scope_label(scope: str) -> str:
 
 def sidebar(rt: Runtime) -> None:
     with st.sidebar:
+        if is_demo():
+            st.info("Hosted demo with prebuilt data. Live chat and new compaction runs need the local setup.")
         st.markdown('<div class="mc-eyebrow">Research memory</div>', unsafe_allow_html=True)
         if rt.repo is not None:
             df = scopes_frame(rt)

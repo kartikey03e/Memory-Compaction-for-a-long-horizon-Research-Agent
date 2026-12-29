@@ -1,0 +1,247 @@
+{
+  "run": {
+    "name": "P6-E4-longmemeval",
+    "methods": [
+      "truncation",
+      "naive_summary",
+      "M-I",
+      "M-II",
+      "M-III",
+      "M-IV",
+      "uncompacted",
+      "full_history"
+    ],
+    "budgets_b": [
+      1500
+    ],
+    "budgets_r": [
+      600
+    ],
+    "judge": true,
+    "extract_assistant": false,
+    "method_params": {}
+  },
+  "research_config": {
+    "llm_model": "qwen2.5:7b",
+    "llm_temperature": 0.0,
+    "llm_seed": 42,
+    "llm_num_ctx": 8192,
+    "llm_max_output_tokens": 1024,
+    "tokenizer_name": "Qwen/Qwen2.5-7B-Instruct",
+    "tokenizer_revision": null,
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "embedding_revision": null,
+    "embedding_device": "cpu",
+    "memory_method": "uncompacted",
+    "storage_budget_b": 4096,
+    "retrieval_budget_r": 2048,
+    "session_window_turns": 6,
+    "retrieval_mode": "hybrid",
+    "retrieval_rrf_k": 60,
+    "extract_from_assistant": false
+  },
+  "prompts": {
+    "extraction": "extraction@v2#35d268cb",
+    "extraction_config": "extraction@v2#35d268cb|chunk=250|out=1536",
+    "answer": "answer@v2#1b83f301",
+    "judge": "judge@v1#99b7a50e"
+  },
+  "llm": {
+    "model": "qwen2.5:7b",
+    "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+  },
+  "embedder": {
+    "name": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  },
+  "tokenizer": {
+    "name": "Qwen/Qwen2.5-7B-Instruct",
+    "revision": "a09a35458c702b33eeacc393d103063234e8bc28"
+  },
+  "instances": [
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "dfde3500",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "knowledge-update",
+        "haystack_sessions_total": 47
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "ef66a6e5",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "multi-session",
+        "haystack_sessions_total": 45
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "7a8d0b71",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "single-session-assistant",
+        "haystack_sessions_total": 45
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "b6025781",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "single-session-preference",
+        "haystack_sessions_total": 47
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "7527f7e2",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "single-session-user",
+        "haystack_sessions_total": 45
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "gpt4_78cf46a3",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "temporal-reasoning",
+        "haystack_sessions_total": 49
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "08e075c7",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "knowledge-update",
+        "haystack_sessions_total": 45
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "d905b33f",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "multi-session",
+        "haystack_sessions_total": 48
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "1568498a",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "single-session-assistant",
+        "haystack_sessions_total": 47
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "0edc2aef",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "single-session-preference",
+        "haystack_sessions_total": 46
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "6f9b354f",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "single-session-user",
+        "haystack_sessions_total": 50
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "8c18457d",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "temporal-reasoning",
+        "haystack_sessions_total": 41
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "7e974930",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "knowledge-update",
+        "haystack_sessions_total": 47
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "b5ef892d",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "multi-session",
+        "haystack_sessions_total": 52
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "8b9d4367",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "single-session-assistant",
+        "haystack_sessions_total": 53
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "1d4e3b97",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "single-session-preference",
+        "haystack_sessions_total": 45
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "8ebdbe50",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "single-session-user",
+        "haystack_sessions_total": 48
+      },
+      "questions": 1
+    },
+    {
+      "dataset": "longmemeval_s",
+      "instance_id": "gpt4_a2d1d1f6",
+      "meta": {
+        "subset": "answer_sessions+2_distractors(seed=1)",
+        "question_type": "temporal-reasoning",
+        "haystack_sessions_total": 44
+      },
+      "questions": 1
+    }
+  ],
+  "git": {
+    "commit": "8ba1959e0f79080089d397e023efe2cdf2bc5ebc",
+    "dirty": false
+  }
+}

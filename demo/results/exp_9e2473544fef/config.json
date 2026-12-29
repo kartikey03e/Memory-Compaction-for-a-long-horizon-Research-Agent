@@ -1,0 +1,287 @@
+{
+  "run": {
+    "name": "P7b-E1-dated-baseline",
+    "methods": [
+      "M-II@compact_dated",
+      "M-IV2",
+      "M-II@dated",
+      "M-II",
+      "M-III",
+      "naive_summary"
+    ],
+    "budgets_b": [
+      150,
+      400,
+      1000
+    ],
+    "budgets_r": [
+      400
+    ],
+    "judge": false,
+    "extract_assistant": false,
+    "method_params": {}
+  },
+  "research_config": {
+    "llm_model": "qwen2.5:7b",
+    "llm_temperature": 0.0,
+    "llm_seed": 42,
+    "llm_num_ctx": 8192,
+    "llm_max_output_tokens": 1024,
+    "tokenizer_name": "Qwen/Qwen2.5-7B-Instruct",
+    "tokenizer_revision": null,
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "embedding_revision": null,
+    "embedding_device": "cpu",
+    "memory_method": "uncompacted",
+    "storage_budget_b": 4096,
+    "retrieval_budget_r": 2048,
+    "session_window_turns": 6,
+    "retrieval_mode": "hybrid",
+    "retrieval_rrf_k": 60,
+    "extract_from_assistant": false
+  },
+  "prompts": {
+    "extraction": "extraction@v2#35d268cb",
+    "extraction_config": "extraction@v2#35d268cb|chunk=250|out=1536",
+    "answer": "answer@v2#1b83f301",
+    "judge": null
+  },
+  "llm": {
+    "model": "qwen2.5:7b",
+    "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+  },
+  "embedder": {
+    "name": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  },
+  "tokenizer": {
+    "name": "Qwen/Qwen2.5-7B-Instruct",
+    "revision": "a09a35458c702b33eeacc393d103063234e8bc28"
+  },
+  "instances": [
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed140",
+      "meta": {
+        "seed": 140,
+        "domain": "speech recognition",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed141",
+      "meta": {
+        "seed": 141,
+        "domain": "machine translation",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed142",
+      "meta": {
+        "seed": 142,
+        "domain": "speech recognition",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed143",
+      "meta": {
+        "seed": 143,
+        "domain": "speech recognition",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed144",
+      "meta": {
+        "seed": 144,
+        "domain": "image classification",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed145",
+      "meta": {
+        "seed": 145,
+        "domain": "image classification",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed146",
+      "meta": {
+        "seed": 146,
+        "domain": "node classification",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed147",
+      "meta": {
+        "seed": 147,
+        "domain": "speech recognition",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed148",
+      "meta": {
+        "seed": 148,
+        "domain": "node classification",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed149",
+      "meta": {
+        "seed": 149,
+        "domain": "node classification",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed150",
+      "meta": {
+        "seed": 150,
+        "domain": "image classification",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed151",
+      "meta": {
+        "seed": 151,
+        "domain": "speech recognition",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed152",
+      "meta": {
+        "seed": 152,
+        "domain": "machine translation",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed153",
+      "meta": {
+        "seed": 153,
+        "domain": "machine translation",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed154",
+      "meta": {
+        "seed": 154,
+        "domain": "image classification",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed155",
+      "meta": {
+        "seed": 155,
+        "domain": "image classification",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed156",
+      "meta": {
+        "seed": 156,
+        "domain": "machine translation",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed157",
+      "meta": {
+        "seed": 157,
+        "domain": "machine translation",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed158",
+      "meta": {
+        "seed": 158,
+        "domain": "machine translation",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    },
+    {
+      "dataset": "rmb-v1",
+      "instance_id": "rmb-v1-seed159",
+      "meta": {
+        "seed": 159,
+        "domain": "machine translation",
+        "n_sessions": 6,
+        "distractors_per_session": 1
+      },
+      "questions": 13
+    }
+  ],
+  "git": {
+    "commit": "e0c3f842fe81f1af8a028467554e35b984bd6330",
+    "dirty": false
+  }
+}

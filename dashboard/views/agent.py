@@ -1,12 +1,17 @@
 """Page 2: Research agent (real ResearchAgent.ask with Qwen, retrieval explained)."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import streamlit as st
 
 import common as C
 from memcomp.dashboard import chat
 from memcomp.dashboard.compaction import available_methods, run_compaction
+
+
+SCREENSHOT = Path(__file__).resolve().parents[2] / "docs" / "dashboard" / "2_research_agent.png"
 
 
 def _session_key(scope: str) -> str:
@@ -49,6 +54,11 @@ def render() -> None:
     C.hero("Research agent", "Ask the long-horizon research agent",
            "Questions go to the real agent: retrieval from the active memory version within R, a grounded answer from local Qwen, and full provenance.")
     if not C.require_repo(rt):
+        return
+    if C.is_demo():
+        st.info("Live chat is not part of the hosted demo: the agent answers with a local Qwen 2.5 7B model. "
+                "The screenshot shows it running on the full setup.", icon=":material/smart_toy:")
+        st.image(str(SCREENSHOT), use_container_width=True)
         return
     if rt.agent is None:
         s = rt.status("llm")
